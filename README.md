@@ -81,9 +81,9 @@ Set `EVAL_HOOKS_ENABLED=true`. Without it these routes do not exist.
 
 ## Deploy
 
-`render.yaml` is a Render blueprint: one Docker service with a 1 GB disk, about $7.25 a month, and nothing in it expires. In Render: **New → Blueprint →** this repository, then enter `TMS_API_KEY` and, if you have one, `OPENAI_API_KEY`. Check it with `scripts/live_check.py --url https://<your-app>`.
+`render.yaml` is a Render blueprint: one Docker service on the free plan. In Render: **New → Blueprint →** this repository, then enter `TMS_API_KEY` and, if you have one, `OPENAI_API_KEY`. Check it with `scripts/live_check.py --url https://<your-app>`.
 
-It also runs on the free plan: set `plan: free`, remove `disk`, and set `DATABASE_URL` to `sqlite+aiosqlite:///./ndr.db`. Then it forgets everything on a restart, sleeps after 15 quiet minutes, and the next visitor waits about a minute. For PostgreSQL, set `DATABASE_URL` to its address.
+The free plan sleeps after 15 quiet minutes, so the next visitor waits about a minute, and it forgets everything on a restart. A real pilot needs neither: set `plan: 0.5c-512mb`, add a `disk` mounted at `/var/data`, and set `DATABASE_URL` to `sqlite+aiosqlite:////var/data/ndr.db` (about $7.25 a month). For PostgreSQL, set `DATABASE_URL` to its address.
 
 ## Where things are
 
