@@ -320,5 +320,69 @@
   "llm_messages": 0,
   "rescued": 20,
   "contacted": 48
+ },
+ "heldout4": {
+  "total": 86,
+  "passed": 86,
+  "accuracy_pct": 100.0,
+  "breakdown": {
+   "action:address_update": {
+    "total": 8,
+    "passed": 8
+   },
+   "action:close_politely": {
+    "total": 1,
+    "passed": 1
+   },
+   "action:desk": {
+    "total": 4,
+    "passed": 4
+   },
+   "action:no_promise": {
+    "total": 2,
+    "passed": 2
+   },
+   "action:opt_out": {
+    "total": 10,
+    "passed": 10
+   },
+   "action:prepaid": {
+    "total": 5,
+    "passed": 5
+   },
+   "action:reattempt": {
+    "total": 48,
+    "passed": 48
+   },
+   "action:redirect": {
+    "total": 1,
+    "passed": 1
+   },
+   "action:rto": {
+    "total": 7,
+    "passed": 7
+   },
+   "language:en": {
+    "total": 42,
+    "passed": 42
+   },
+   "language:hi": {
+    "total": 10,
+    "passed": 10
+   },
+   "language:hinglish": {
+    "total": 22,
+    "passed": 22
+   },
+   "language:ta": {
+    "total": 12,
+    "passed": 12
+   }
+  },
+  "cost_inr": 9.89,
+  "cost_per_rescue_inr": 0.21,
+  "llm_messages": 0,
+  "rescued": 48,
+  "contacted": 86
  }
 }

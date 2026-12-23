@@ -21,9 +21,10 @@
 
 | Test | Result |
 |---|---|
-| Hard and held-out sets, 4 tries each (`--repeat 4`) | 273 of 273 passed all 4 |
-| The first 573 conversations with careless typing (`--typos`: a mistake in about 1 in 6 longer Roman-letter words, addresses and STOP left alone) | 559 (97.6%) |
-| Random conversations made to break things: 5,000+ messages, SQLite and PostgreSQL | No crash, no double write, no past slot, no message after STOP |
+| Hard and held-out sets, 4 tries each (`--repeat 4`) | 359 of 359 passed all 4 |
+| All 659 conversations with careless typing (`--typos`: a mistake in about 1 in 6 longer Roman-letter words, addresses and STOP left alone) | 645 (97.9%) |
+| Random conversations made to break things: 5,000+ messages | No crash, no double write, no past slot, no message after STOP |
+| The same while other people change the shipments, the TMS goes down and days pass: 8,000+ messages | Nobody's return or booking overwritten unannounced, nobody messaged at night by the clockwork, nobody asked twice whether the parcel came |
 
 ## How to read this
 
@@ -47,4 +48,4 @@
 
 ## Live check
 
-`python scripts/live_check.py --url <deployment>` plays 14 conversations in four languages against the real sandbox through the eval hooks, then reads the shipments back from the TMS. Last run: 14 of 14.
+`python scripts/live_check.py --url <deployment>` plays 17 conversations in four languages against the real sandbox through the eval hooks, then reads the shipments back from the TMS. In two of them somebody else changes the shipment just before the customer says yes. Last run: 17 of 17.

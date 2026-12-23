@@ -53,17 +53,35 @@ So the usual trick (key = hash of the payload) silently fails when a customer ch
 2. Every retry of that decision reuses the key. A new decision always gets a new one.
 3. The response is **checked**: right shipment, right date, right slot. A `200` alone proves nothing.
 4. If retries run out we read the shipment back. If it is still unclear, the row stays pending, a worker keeps trying with the same key, the customer is told the truth, and the desk is alerted.
-5. The same booking requested twice makes no call at all.
+5. The same booking requested twice is not written twice.
 
-## 5. Changing a booking
+**Look before every write.** Desks, brands and couriers change the same shipments, and the TMS has no "only if unchanged" write. Before each decision we read the shipment and compare it with what the customer was last told:
+
+| The TMS now shows | We |
+|---|---|
+| Exactly what the customer wants | Write nothing, and say it is done |
+| A return confirmed by someone else | Hold the write, and hand over to a person |
+| A booking made by someone else | Tell the customer about it and ask again |
+| After an outage: a slot that is already over | Hold the write, say sorry, and offer the next slot |
+| Nothing, because it cannot be read | Never write blind. The decision waits, and the worker looks again |
+
+This costs one read per decision. A change made in the fraction of a second between our look and our write can still be overwritten. Only the TMS could close that gap.
+
+## 5. Reading: the two mistakes that hurt most
+
+**What does a "not" deny?** "I did *not* refuse", "wapas *mat* bhejo" and "வேண்டாம்னு சொல்ல*ல*" are built from refusal words but ask for the parcel. English puts the "not" in front, Hindi and Tamil behind. `denial.py` finds denied refusals before we look for a return. The same question separates STOP ("don't send me messages") from "don't send it back"; `stop.py` holds nothing but STOP.
+
+**Is a day a wish or part of the story?** In "nobody came *today*, send it *tomorrow*" the verb next to the day decides: before it in English, after it in Hindi and Tamil (`dates.py`).
+
+## 6. Changing a booking
 
 One change is allowed after booking, with a fresh confirmation. A second change, or a change to a delivery due today, goes to the desk, because the run sheet may already be out.
 
-## 6. Rate limit: 30 a minute, shared
+## 7. Rate limit: 30 a minute, shared
 
 Everything on one key shares the 30 calls. Background polling may use at most 18 per minute, so a customer's "yes" never waits behind a page of the NDR feed. `Retry-After` pauses the whole key. The limiter lives in one process; running two instances would need Redis.
 
-## 7. Stack
+## 8. Stack
 
 Each row had at least two good options. The tie-breaker was what the engineer who has to support it on-site knows best.
 
@@ -71,12 +89,18 @@ Each row had at least two good options. The tie-breaker was what the engineer wh
 |---|---|---|
 | API | Python, FastAPI, async | Spring Boot, Node |
 | Agent flow | LangGraph | Hand-written state machine |
-| Data | PostgreSQL (SQLite locally) | MongoDB. Rejected: the ledger needs transactions and unique constraints |
+| Data | SQLite on a persistent disk for the pilot link, PostgreSQL when it grows. Every test runs on both | MongoDB. Rejected: the ledger needs transactions and unique constraints |
 | LLM | OpenAI, structured output | Any provider: one class to swap |
 | Console | React, TypeScript, Tailwind, React Query | Streamlit. Rejected: takeover needs a real UI |
-| Hosting | Docker on Render | AWS. More setup than a 5-day pilot deserves |
+| Hosting | Docker on Render, with a disk. Its free database is deleted after 30 days | AWS. More setup than a 5-day pilot deserves |
 
-## 8. What we took from others
+## 9. Measuring, not claiming
+
+- **Hold-out.** A share of fresh failures (`HOLDOUT_PCT`) is left to the desk, chosen by a hash of the AWB so that nobody can pick. The assistant never messages them. Both groups are followed the same way, and everyone assigned counts, reached or not.
+- **Did it arrive?** One question after the booked slot, inside contact hours, never repeated. "No" goes to the top of the desk's queue and is taken out of the rescued count.
+- **Failure drill.** In the public demo anyone can make the TMS lose its next answer. The drill sits below the client, so what you watch is the real retry code.
+
+## 10. What we took from others
 
 We studied established projects that met the same problems, and took only what serves this brief.
 
@@ -92,7 +116,7 @@ We studied established projects that met the same problems, and took only what s
 
 **Not taken:** discounts to win back a refused order (some NDR products suggest it) because Ritu forbids them, and automatic voice calls, which are her decision.
 
-## 9. Known limits
+## 11. Known limits
 
 - One process: the rate limiter and conversation locks are in memory.
 - Slot hours (morning to 12, afternoon to 4, evening to 8) are our assumption.
