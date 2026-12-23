@@ -12,10 +12,10 @@ RUN pip install --no-cache-dir uv
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY backend/app ./app
+COPY backend/start.sh ./start.sh
 COPY backend/evals/report.json ./evals/report.json
 COPY --from=web /web/dist ./static
-RUN useradd --system app && chown app /srv
-USER app
+RUN useradd --system --user-group app && chown app:app /srv
 EXPOSE 8000
-# One worker on purpose: the rate limiter and the conversation locks live in this process
-CMD ["sh", "-c", "uvicorn app.asgi:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips '*'"]
+# Starts as root only to take over the mounted disk, then runs as "app"
+CMD ["sh", "/srv/start.sh"]

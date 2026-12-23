@@ -35,8 +35,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t ndr-rescue .
-      - name: The container starts and serves the console
+      - name: The container starts on a root-owned disk, gives up root, and keeps its data over a restart
         run: |
-          docker run -d -p 8000:8000 --name app ndr-rescue
-          for i in $(seq 1 20); do curl -fs localhost:8000/healthz && break; sleep 1; done
+          up() { for i in $(seq 1 30); do curl -fs localhost:8000/healthz && return; sleep 1; done; docker logs app; return 1; }
+          docker run -d -p 8000:8000 --name app -v data:/var/data -e DATABASE_URL=sqlite+aiosqlite:////var/data/ndr.db -e DEMO_MODE=true ndr-rescue
+          up
           curl -fs localhost:8000/ | grep -q "NDR Rescue"
+          docker exec app sh -c 'grep -qE "^Uid:[[:space:]]+[1-9]" /proc/1/status && [ "$(stat -c %U /var/data/ndr.db)" = app ]'
+          docker restart app && up

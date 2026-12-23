@@ -1,15 +1,20 @@
 # Render blueprint: New > Blueprint > pick this repository, then fill in the two keys it asks for.
+# Costs $7 a month for the service and $0.25 for the disk (December 2026). Nothing in it expires.
 services:
   - type: web
     name: ndr-rescue
     runtime: docker
-    plan: starter # the free plan sleeps after 15 minutes, which stops reminders and slows the first request
+    plan: 0.5c-512mb # the free plan sleeps after 15 quiet minutes: reminders stop, and the next visitor waits a minute
     region: singapore
     healthCheckPath: /healthz
     numInstances: 1
+    disk: # not a free database: those are deleted after 30 days
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: DATABASE_URL
-        fromDatabase: { name: ndr-rescue-db, property: connectionString }
+        value: sqlite+aiosqlite:////var/data/ndr.db
       - key: APP_SECRET
         generateValue: true
       - key: WEBHOOK_SECRET
@@ -20,11 +25,9 @@ services:
         value: "true"
       - key: OPS_PASSWORD
         value: rescue-demo
+      - key: HOLDOUT_PCT
+        value: "10"
       - key: TMS_API_KEY
         sync: false
       - key: OPENAI_API_KEY
         sync: false
-databases:
-  - name: ndr-rescue-db
-    plan: free
-    region: singapore
