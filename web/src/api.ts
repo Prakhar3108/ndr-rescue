@@ -9,7 +9,7 @@ export interface Write {
 }
 export interface TimelineEvent { id: number; kind: string; detail: Record<string, unknown>; actor: string; at: string }
 export interface Behind {
-  awb: string; shipment_id: string; status: string; stage: string; outcome: string | null; reminded: boolean; booked: boolean; armed: boolean;
+  awb: string; shipment_id: string; status: string; stage: string; language: string; outcome: string | null; reminded: boolean; booked: boolean; armed: boolean;
   timeline: TimelineEvent[]; writes: Write[];
 }
 export interface Slot { date: string; slot: string }

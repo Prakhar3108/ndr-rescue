@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { api, session } from "../api";
 import { Demo } from "../components/Demo";
 
@@ -10,17 +11,17 @@ const FACTS = [
 
 /** The public front page. It does not describe the product, it is the product. */
 export function Welcome({ password, onDone }: { password: string; onDone: () => void }) {
+  const go = useNavigate();
   const enter = useMutation({
-    mutationFn: () => api<{ token: string; name: string }>("/login", { name: "Guest", password }),
-    onSuccess: (r) => { session.save(r.token, r.name); onDone(); },
+    mutationFn: (_to: string) => api<{ token: string; name: string }>("/login", { name: "Guest", password }),
+    onSuccess: (r, to) => { session.save(r.token, r.name); onDone(); if (to !== "/") go(to); },
   });
-  const desk = (to = "/") => { window.history.replaceState(null, "", to); enter.mutate(); };
   return (
     <div className="min-h-dvh">
       <div className="bg-brand pb-28 text-white">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
           <span className="text-lg font-bold">NDR Rescue</span>
-          <button className="btn border-white/30 bg-transparent text-white hover:bg-white/10" disabled={enter.isPending} onClick={() => desk()}>Open the desk</button>
+          <button className="btn border-white/30 bg-transparent text-white hover:bg-white/10" disabled={enter.isPending} onClick={() => enter.mutate("/")}>Open the desk</button>
         </header>
         <div className="mx-auto max-w-6xl px-4 pt-8 pb-10">
           <h1 className="max-w-3xl text-4xl leading-[1.1] font-bold text-balance md:text-5xl">A failed delivery is a conversation that never happened.</h1>
@@ -29,7 +30,7 @@ export function Welcome({ password, onDone }: { password: string; onDone: () => 
         </div>
       </div>
       <main className="mx-auto -mt-28 max-w-6xl px-4 pb-10">
-        <Demo deskLink={(id) => desk(`/s/${id}`)} />
+        <Demo deskLink={(id) => enter.mutate(`/s/${id}`)} />
         <dl className="mt-10 grid gap-6 md:grid-cols-3">
           {FACTS.map(([big, text]) => <div key={big} className="border-t-2 border-brand pt-3"><dt className="text-2xl font-bold">{big}</dt><dd className="mt-1 text-muted">{text}</dd></div>)}
         </dl>

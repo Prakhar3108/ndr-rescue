@@ -27,7 +27,7 @@ def norm(text: str) -> str:
 # Words that decide what happens. A slip in one of them is mended; anything else is left alone.
 _KEYWORDS = ("tomorrow", "morning", "afternoon", "evening", "tonight", "cancel", "return", "person", "payment", "online", "deliver", "delivery",
              "address", "landmark", "pincode", "message", "messages", "unsubscribe", "interested", "ordered", "dopahar", "shukravar", "shanivar",
-             "saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "before")
+             "saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "before", "after", "subah")
 _REAL_WORDS = {"parson", "sundar"}  # one letter away from a keyword, but words of their own ("parson" is Hinglish for the day after tomorrow)
 
 

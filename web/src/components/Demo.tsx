@@ -4,7 +4,12 @@ import { api, type Behind, type TmsShipment } from "../api";
 import { REASON, STATUS, day, eventDetail, eventTitle, time } from "../labels";
 import { Phone } from "./Phone";
 
-/** Things worth trying, depending on what the assistant has just asked. */
+/** Things worth trying, depending on what the assistant has just asked. Short answers come in the language of the chat. */
+const ANSWERS: Record<string, Record<string, string[]>> = {
+  confirm: { en: ["yes", "no, in the afternoon"], hinglish: ["haan", "nahi, dopahar ko"], hi: ["हाँ", "नहीं, दोपहर को"], ta: ["ஆம்", "இல்லை, மதியம்"] },
+  confirm_rto: { en: ["yes", "no, don't send it back"], hinglish: ["haan", "nahi, wapas mat bhejo"], hi: ["हाँ", "नहीं, वापस मत भेजिए"], ta: ["ஆம்", "வேண்டாம், திருப்பி அனுப்பாதீங்க"] },
+  arrival: { en: ["yes, got it", "no, nobody came"], hinglish: ["haan mil gaya", "nahi, koi nahi aaya"], hi: ["हाँ, मिल गया", "नहीं, कोई नहीं आया"], ta: ["ஆம், கிடைத்தது", "இல்லை, யாரும் வரவில்லை"] },
+};
 const IDEAS: Record<string, string[]> = {
   when: ["kal nahi, parso shaam ko aana", "Nobody came today! Send it tomorrow evening", "நாளை காலை வாருங்கள்", "Come on Sunday"],
   day: ["parso", "நாளை", "Sunday"],
@@ -13,8 +18,7 @@ const IDEAS: Record<string, string[]> = {
   house: ["Flat 302, Shanti Apartments"], landmark: ["near SBI ATM", "no landmark"], pincode: ["560038", "999999"],
   payment: ["UPI link bhej do", "पैसे तैयार हैं, कल सुबह आइए"],
   choice: ["I did not refuse it! Bring it tomorrow evening", "Give me 20% off and I will take it", "Wrong colour, take it back"],
-  confirm: ["haan", "no, make it the morning"], confirm_rto: ["yes", "no, don't send it back"], change: ["the slot, morning please"],
-  booked: ["thank you!", "Which order is this?", "STOP"], arrival: ["yes, got it", "no, nobody came"],
+  change: ["the slot, morning please"], booked: ["thank you!", "Which order is this?", "STOP"],
 };
 const REASONS = Object.entries(REASON);
 const OBVIOUS = ["NDR_RECEIVED", "CUSTOMER_REPLIED", "OUTCOME"]; // the visitor just did it, or the next line says it
@@ -25,7 +29,7 @@ export function Demo({ deskLink }: { deskLink?: (shipmentId: string) => void }) 
   const start = useMutation({ mutationFn: () => api<{ chat_token: string }>("/demo/start", { ...form, language: form.language || null }) });
   const token = start.data?.chat_token;
   const behind = useQuery({ queryKey: ["behind", token], enabled: !!token, queryFn: () => api<Behind>(`/demo/${token}`), refetchInterval: 1500 });
-  const stage = behind.data?.stage ?? "";
+  const { stage = "", language = "en" } = behind.data ?? {};
   const phone = useRef<HTMLDivElement>(null);
   useEffect(() => { if (token && window.innerWidth < 1024) phone.current?.scrollIntoView({ block: "start" }); }, [token]);
 
@@ -49,7 +53,7 @@ export function Demo({ deskLink }: { deskLink?: (shipmentId: string) => void }) 
       </form>
 
       <div ref={phone} className={`h-[560px] scroll-mt-3 overflow-hidden rounded-xl border border-line bg-chat ${token ? "" : "hidden lg:block"}`}>
-        {token ? <Phone key={token} token={token} ideas={IDEAS[stage] ?? []} /> : (
+        {token ? <Phone key={token} token={token} ideas={ANSWERS[stage]?.[language] ?? IDEAS[stage] ?? []} /> : (
           <div className="grid h-full place-items-center p-8 text-center text-muted">
             <p>You are the customer.<br />Pick why the delivery failed and start the chat.<br />Answer in English, हिंदी, Hinglish or தமிழ்.</p>
           </div>

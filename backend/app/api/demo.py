@@ -47,7 +47,7 @@ async def behind(token: str, request: Request) -> dict:
     async with request.app.state.sessions() as session:
         conv, ship = await _demo(session, token)
         messages = (await session.scalars(select(Message).where(Message.conversation_id == conv.id).order_by(Message.id))).all()
-        return {"awb": ship.awb, "shipment_id": ship.id, "status": conv.status, "stage": conv.stage, "outcome": conv.outcome, "reminded": conv.reminded_at is not None,
+        return {"awb": ship.awb, "shipment_id": ship.id, "status": conv.status, "stage": conv.stage, "language": conv.language, "outcome": conv.outcome, "reminded": conv.reminded_at is not None,
                 "booked": bool(conv.slot_over_at), "armed": ship.awb in request.app.state.drill.armed, **await views.record(session, ship, messages)}
 
 
