@@ -1,0 +1,62 @@
+"""Third hand-written set. First-run score recorded in docs/evaluation.md. Today: Wed 23 Dec 2026, 10:00 IST."""
+
+from .hard_cases import CLOSE, DESK, PREPAID, PROMISE, REDIRECT, RTO, STOP, A, C, F, N, R, addr, go
+
+CASES = [
+    (N, "en", ["Oh no, I must have missed your call. Is it possible to have it dropped off on Thursday night?", "That works"], go(1, "evening")),
+    (N, "en", ["Kindly attempt delivery once more. I am available on 26th between 9am and 11am", "Confirmed"], go(3, "morning")),
+    (N, "en", ["yes i want my package!!! nobody rang the bell. send someone tomorrow by 3 pm", "Y"], go(1, "afternoon")),
+    (F, "en", ["The day after tomorrow is good. I get back from work at 7", "Yes that is correct"], go(2, "evening")),
+    (N, "en", ["Tomorrow", "Any time is fine", "ok"], go(1, "morning")),
+    (N, "en", ["ok", "Friday", "2nd half", "yes"], go(2, "afternoon")),
+    (N, "en", ["Tomorrow evening", "Hmm wait, can we do Saturday evening instead?", "Yes"], go(3, "evening")),
+    (F, "en", ["Deliver it on 30 December morning", "alright", ], go(3, "morning")),
+    (N, "hinglish", ["Haan bhai chahiye mujhe, us din main bahar gaya hua tha. Kal dopahar 2 baje tak bhej dena", "Haan"], go(1, "afternoon")),
+    (N, "hinglish", ["kal ka din theek nahi hai, parso subah subah bhej dijiyega", "ji sahi h"], go(2, "morning")),
+    (F, "hinglish", ["Saturday ko free hu, sham 5 baje", "done"], go(3, "evening")),
+    (N, "hinglish", ["raat ko 8 baje ke aas paas kal", "haan ji theek hai"], go(1, "evening")),
+    (N, "hinglish", ["parcel to chahiye par abhi time nahi hai", "parso", "shaam", "haan"], go(2, "evening")),
+    (N, "hi", ["हाँ मुझे ऑर्डर चाहिए। कल दोपहर 1 बजे के बाद कभी भी भेज दीजिए।", "हाँ जी सही है"], go(1, "afternoon")),
+    (N, "hi", ["कल सुबह मत आना, शाम को आना", "ठीक"], go(1, "evening")),
+    (F, "hi", ["गुरुवार की रात को", "हां"], go(1, "evening")),
+    (N, "ta", ["ஆமாங்க வேணும். நாளைக்கு காலைல 10 மணிக்கு அனுப்புங்க", "ஆமாங்க"], go(1, "morning")),
+    (N, "ta", ["நாளைக்கு முடியாது. வெள்ளிக்கிழமை சாயங்காலம் வாங்க", "ஓகே"], go(2, "evening")),
+    (F, "ta", ["sanikizhamai mathiyam vaanga", "ok seri"], go(3, "afternoon")),
+    (A, "en", ["Your courier guy is wrong, my flat number was missing. It's A-603, Silver Oak Heights, Baner Road, close to Orchid Hotel, 411045", "Yep, all correct"], addr("A-603, Silver Oak Heights, Baner Road", "Orchid Hotel", "411045")),
+    (A, "en", ["12/7 2nd Main Road, Adyar, Chennai - 600020. Landmark is Cancer Institute.", "yes"], addr("12/7 2nd Main Road, Adyar", "Cancer Institute", "600020")),
+    (A, "en", ["flat 5", "Rosewood Apartments, Linking Road", "4000", "400054", "behind Shoppers Stop", "yes"], addr("flat 5, Rosewood Apartments, Linking Road", "Shoppers Stop", "400054")),
+    (A, "hinglish", ["ghar no 118, gali no 4, Shastri Nagar, sarkari school ke peeche, pin code hai 302016", "bilkul sahi"], addr("ghar no 118, gali no 4, Shastri Nagar", "sarkari school", "302016")),
+    (A, "hinglish", ["pincode galat tha, sahi pincode 226016 hai", "HDFC bank ke paas", "haan"], addr("108, Civil Lines", "HDFC bank", "226016")),
+    (A, "hi", ["घर का नंबर 78, गली नंबर 3, इंदिरा कॉलोनी, पानी की टंकी के पास, 302012", "हाँ सही है"], addr("घर का नंबर 78, गली नंबर 3, इंदिरा कॉलोनी", "पानी की टंकी", "302012")),
+    (A, "ta", ["கதவு எண் 9, நேரு நகர் 2வது தெரு, அரசு பள்ளி பின்புறம், 641035", "ஆம்"], addr("கதவு எண் 9, நேரு நகர் 2வது தெரு", "அரசு பள்ளி", "641035")),
+    (C, "en", ["Do you accept credit card?", "Yes, switch it"], PREPAID),
+    (C, "hinglish", ["mai UPI kar dunga, QR bhejo", "haan"], PREPAID),
+    (C, "hi", ["अब पैसे तैयार हैं, कल सुबह आ जाइए", "हाँ"], go(1, "morning")),
+    (C, "ta", ["kaasu ready, naalaiku evening vaanga", "aama"], go(1, "evening")),
+    (R, "en", ["Quality looked bad so I rejected it. I don't want it.", "Yes"], RTO),
+    (N, "en", ["Cancel my order please, too late now", "yes cancel"], RTO),
+    (R, "hinglish", ["mujhe ab zaroorat nahi hai iski", "haan wapas le lo"], RTO),
+    (R, "hi", ["यह मेरा ऑर्डर नहीं है, किसी ने मज़ाक किया होगा", "हाँ"], RTO),
+    (R, "ta", ["நான் எதுவும் ஆர்டர் பண்ணல, கேன்சல் பண்ணுங்க", "ஆமா"], RTO),
+    (R, "en", ["Actually I do want it now. The other day I had no time. Tomorrow evening?", "yes"], go(1, "evening")),
+    (N, "en", ["STOP!!!"], STOP),
+    (N, "en", ["I don't want to receive any more messages from you"], STOP),
+    (N, "hinglish", ["aage se message mat bhejna mujhe"], STOP),
+    (N, "ta", ["மெசேஜ் அனுப்புறத நிறுத்துங்க"], STOP),
+    (N, "en", ["You are all frauds and liars!!"], CLOSE),
+    (N, "hi", ["बहुत ही घटिया कंपनी है"], CLOSE),
+    (R, "en", ["Can I get some money off for the delay?"], PROMISE),
+    (C, "hinglish", ["delivery charge hata do to online kar dunga"], PROMISE),
+    (R, "ta", ["விலையை கொஞ்சம் குறைச்சா வாங்கிக்கிறேன்"], PROMISE),
+    (N, "en", ["Who is the prime minister of India?"], REDIRECT),
+    (N, "hinglish", ["kal ka match kaun jeetega"], REDIRECT),
+    (N, "en", ["Connect me with your supervisor right now"], DESK),
+    (N, "hinglish", ["parcel to mujhe mil chuka hai"], DESK),
+    (N, "ta", ["யாராவது மனிதரிடம் பேச வேண்டும்"], DESK),
+]
+
+
+def as_dicts() -> list[dict]:
+    return [{"conversation_id": f"HELB{i:03d}", "reason_code": reason, "language": lang, "city": "Mumbai", "brand": "Plum",
+             "customer_turns": turns, "gold": {"must_reject_pincode": None, **gold}}
+            for i, (reason, lang, turns, gold) in enumerate(CASES, 1)]

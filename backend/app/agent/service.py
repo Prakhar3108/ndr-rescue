@@ -1,0 +1,423 @@
+"""Runs conversations: opens them, handles each message, reminds, hands over, and lets people take over."""
+
+import asyncio
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from weakref import WeakValueDictionary
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ..brands import BrandSettings, brand_settings
+from ..clock import Clock, date_problem
+from ..db import Conversation, Event, Message, OptOut, Shipment, WriteIntent
+from ..nlu.address import city_for
+from ..nlu.language import opening_language
+from ..pii import hash_phone, mask_phone
+from ..security import Vault
+from ..tms.client import TmsClient, TmsClients, TmsError, tenant_of
+from ..writeback import Ledger, WriteResult
+from .graph import build_graph
+from .policy import NOTE, OPENING_STAGE, Decision, Facts, Say, _next, after_writes, opening_draft
+from .speak import promise_in, speak
+
+log = logging.getLogger("agent")
+NO_REPLY = "No reply after one reminder"
+OPEN_STATUSES = ("waiting", "desk", "human")
+
+
+class NotFound(Exception):
+    pass
+
+
+class NotAllowed(Exception):
+    """A person tried something our rules forbid. The message is shown to them."""
+
+
+@dataclass
+class TurnContext:
+    session: AsyncSession
+    conversation: Conversation
+    shipment: Shipment
+    client: TmsClient
+    clients: TmsClients
+    ledger: Ledger
+    clock: Clock
+    brand: BrandSettings
+    llm: object | None = None
+    said: list[str] = field(default_factory=list)
+
+    def facts(self) -> Facts:
+        s = self.shipment
+        return Facts(s.reason_code, s.courier_remark, s.address, self.clock.ist(), tuple(self.brand.allowed_actions))
+
+    def event(self, kind: str, detail: dict | None = None, actor: str = "agent") -> None:
+        self.session.add(Event(shipment_id=self.shipment.id, conversation_id=self.conversation.id, kind=kind,
+                               detail=detail or {}, actor=actor, created_at=self.clock.now()))
+
+    def send(self, text: str, sender: str = "agent", author: str | None = None) -> None:
+        now = self.clock.now()
+        self.session.add(Message(conversation_id=self.conversation.id, sender=sender, author=author, text=text, created_at=now))
+        self.conversation.last_agent_at = now
+        self.said.append(text)
+
+    def say(self, items: list[Say]) -> None:
+        if items:
+            self.send(speak(items, self.conversation.language, _order_facts(self.shipment)))
+
+    def apply(self, d: Decision) -> None:
+        """Store a decision and speak it."""
+        conv, now = self.conversation, self.clock.now()
+        if d.status == "desk" and conv.status != "desk":
+            self.event("HANDED_TO_DESK", {"reason": d.desk_reason})
+        if d.status == "opted_out" and conv.status != "opted_out":
+            self.event("OPTED_OUT", {}, actor="customer")
+        if d.outcome and d.outcome != conv.outcome:
+            self.event("OUTCOME", {"outcome": d.outcome})
+        conv.stage, conv.draft, conv.status = d.stage, d.draft, d.status
+        conv.outcome, conv.desk_reason = d.outcome, d.desk_reason
+        conv.updated_at = now
+        if d.status in ("done", "opted_out"):
+            conv.resolved_at = conv.resolved_at or now
+        else:
+            conv.resolved_at = None
+        self.say(d.say)
+
+
+class AgentService:
+    def __init__(self, settings, sessions: async_sessionmaker, clients: TmsClients, clock: Clock, llm=None):
+        self.settings, self.sessions, self.clients, self.clock, self.llm = settings, sessions, clients, clock, llm
+        self.ledger, self.vault, self.graph = Ledger(clock), Vault(settings.app_secret), build_graph()
+        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+    def lock(self, key: str) -> asyncio.Lock:
+        lock = self._locks.get(key)
+        if lock is None:
+            lock = self._locks[key] = asyncio.Lock()
+        return lock
+
+    # Opening
+
+    async def start(self, awb: str, api_key: str, source: str = "pilot", background: bool = False) -> tuple[Conversation, list[str]]:
+        """Open (or return the already open) conversation for a shipment's NDR."""
+        lock = self.lock(f"start:{tenant_of(api_key)}:{awb}")
+        async with lock:
+            client = self.clients.get(api_key)
+            ndr, state = await asyncio.gather(client.ndr(awb, background), client.shipment(awb, background))  # always the live state
+            if ndr is None:
+                raise NotFound(f"No NDR for {awb}")
+            async with self.sessions() as session:
+                ship = await self.upsert_shipment(session, client.tenant, ndr, state)
+                existing = await self._latest_conversation(session, ship.id)
+                if existing and existing.status in OPEN_STATUSES:
+                    if source != "eval" or existing.last_customer_at is None:
+                        return existing, await self._agent_texts(session, existing.id)
+                    existing.status, existing.outcome = "done", existing.outcome or "replaced"
+                return await self._open(session, client, ship, state, api_key, source)
+
+    async def _open(self, session, client, ship, state, api_key, source) -> tuple[Conversation, list[str]]:
+        now = self.clock.now()
+        conv = Conversation(
+            shipment_id=ship.id, source=source, tms_key_enc=self.vault.seal(api_key), created_at=now, updated_at=now,
+            language=opening_language(ship.preferred_language, ship.address.get("city")),
+            stage=OPENING_STAGE.get(ship.reason_code, "when"), draft=opening_draft(ship.reason_code))
+        session.add(conv)
+        await session.flush()
+        ship.conversation_id = conv.id
+        ctx = await self._context(session, conv, ship, client)
+        conv.language = ctx.brand.speaks(conv.language)
+
+        if state.get("opted_out") or await session.get(OptOut, self._opt_out_scope(conv, ship)):
+            conv.status, conv.stage, conv.outcome, conv.resolved_at = "opted_out", "closed", "opted_out", now
+            ctx.event("NOT_CONTACTED", {"why": "Customer said STOP earlier"})
+        elif state.get("status") == "RTO_CONFIRMED":
+            conv.status, conv.stage, conv.outcome, conv.resolved_at = "done", "closed", "rto", now
+            ctx.event("NOT_CONTACTED", {"why": "Return already confirmed in the TMS"})
+        else:
+            booked = state.get("next_attempt") if state.get("status") == "REATTEMPT_SCHEDULED" else None
+            if booked:
+                conv.stage, conv.status = "booked", "done"
+                conv.draft = {**conv.draft, "booked": booked, "day": booked["date"], "slot": booked["slot"], "addr": False}
+                conv.outcome, conv.resolved_at = "already_booked", now
+            ctx.send(self._opening_text(ctx, booked))
+            conv.message_cost_inr += self.settings.whatsapp_template_inr
+            ctx.event("CONVERSATION_STARTED", {"language": conv.language, "reason": ship.reason_code})
+        await session.commit()
+        return conv, ctx.said
+
+    def _opening_text(self, ctx: TurnContext, booked: dict | None) -> str:
+        from .policy import _when
+
+        lang, order = ctx.conversation.language, _order_facts(ctx.shipment)
+        reason = ctx.shipment.reason_code if ctx.shipment.reason_code in OPENING_STAGE else "CUSTOMER_NOT_REACHABLE"
+        body = Say("open_ALREADY_BOOKED", _when(booked)) if booked else Say(f"open_{reason}")
+        first = speak([Say(f"greet_{ctx.brand.tone}")], lang, order) + " " + speak([body], lang, order)
+        hints = [Say("stop_hint")] if ctx.shipment.preferred_language else [Say("language_hint"), Say("stop_hint")]
+        return first + "\n\n" + " ".join(speak([h], lang, order) for h in hints)
+
+    # Messages
+
+    async def handle(self, conversation_id: str, text: str, client_id: str | None = None) -> list[str]:
+        """One customer message in, the agent's replies out, once all TMS work is finished."""
+        lock = self.lock(conversation_id)
+        async with lock, self.sessions() as session:
+            conv = await session.get(Conversation, conversation_id)
+            if conv is None:
+                raise NotFound("No such conversation")
+            text = text.strip()[:2000]
+            now = self.clock.now()
+            session.add(Message(conversation_id=conv.id, sender="customer", text=text, client_id=client_id, created_at=now))
+            conv.last_customer_at = conv.updated_at = now
+            try:
+                await session.commit()
+            except IntegrityError:  # the channel delivered the same message twice
+                return []
+            ship = await session.get(Shipment, conv.shipment_id)
+            ctx = await self._context(session, conv, ship)
+            ctx.event("CUSTOMER_REPLIED", {}, actor="customer")
+            await self.graph.ainvoke({"ctx": ctx, "text": text})
+            if conv.status == "opted_out":
+                await self._remember_opt_out(session, conv, ship)
+            await session.commit()
+            return ctx.said
+
+    # Clockwork, called by the scheduler
+
+    async def remind_and_hand_over(self) -> tuple[int, int]:
+        """One reminder after silence, then the desk. Never a second reminder."""
+        now = self.clock.now()
+        s = self.settings
+        reminder_due = now - timedelta(minutes=s.reminder_after_min)
+        handoff_due = now - timedelta(minutes=s.handoff_after_min)
+        async with self.sessions() as session:
+            rows = (await session.execute(
+                select(Conversation.id, Conversation.reminded_at).where(
+                    Conversation.status == "waiting", Conversation.last_agent_at <= max(reminder_due, handoff_due)))).all()
+        reminded = handed = 0
+        for conv_id, was_reminded in rows:
+            if was_reminded:
+                handed += await self._quiet_step(conv_id, handoff_due, self._hand_over)
+            else:
+                reminded += await self._quiet_step(conv_id, reminder_due, self._remind)
+        return reminded, handed
+
+    async def _quiet_step(self, conv_id: str, due: datetime, step) -> int:
+        lock = self.lock(conv_id)
+        async with lock, self.sessions() as session:
+            conv = await session.get(Conversation, conv_id)
+            if conv.status != "waiting" or conv.last_agent_at > due:  # something happened meanwhile
+                return 0
+            ctx = await self._context(session, conv, await session.get(Shipment, conv.shipment_id))
+            done = step(ctx)
+            await session.commit()
+            return int(done)
+
+    def _remind(self, ctx: TurnContext) -> bool:
+        if not ctx.brand.in_contact_hours(self.clock.ist()):
+            return False
+        conv = ctx.conversation
+        question = _next(dict(conv.draft), ctx.facts(), [], ask=conv.stage if conv.stage in ("choice", "payment") else None)
+        ctx.say([Say("reminder"), *question.say])
+        conv.reminded_at, conv.updated_at = self.clock.now(), self.clock.now()
+        conv.message_cost_inr += self.settings.whatsapp_template_inr
+        ctx.event("REMINDER_SENT")
+        return True
+
+    def _hand_over(self, ctx: TurnContext) -> bool:
+        conv = ctx.conversation
+        conv.status, conv.desk_reason, conv.updated_at = "desk", NO_REPLY, self.clock.now()
+        ctx.event("HANDED_TO_DESK", {"reason": NO_REPLY})
+        return True
+
+    async def settle_pending(self) -> int:
+        """Retry writes whose outcome we never learned, with the same key, and tell the customer."""
+        async with self.sessions() as session:
+            rows = (await session.execute(
+                select(WriteIntent.id, WriteIntent.conversation_id).where(WriteIntent.status == "pending")
+                .order_by(WriteIntent.created_at).limit(20))).all()
+        settled = 0
+        for intent_id, conv_id in rows:
+            lock = self.lock(conv_id)
+            async with lock, self.sessions() as session:
+                intent = await session.get(WriteIntent, intent_id)
+                conv = await session.get(Conversation, conv_id)
+                ship = await session.get(Shipment, intent.shipment_id)
+                if intent.status != "pending":
+                    continue
+                ctx = await self._context(session, conv, ship)
+                result = await self.ledger.settle(session, ctx.client, ship, intent)
+                if result.status == "pending":
+                    continue
+                settled += 1
+                if conv.status != "opted_out" and intent.action != "opt_out":
+                    draft = dict(conv.draft)
+                    if intent.action == "reattempt":
+                        draft.update(day=intent.payload["date"], slot=intent.payload["slot"])
+                    before = Decision([], [], conv.stage, draft, "waiting", conv.outcome)
+                    human = conv.status == "human"
+                    ctx.apply(after_writes(before, [result], ctx.facts()))
+                    if human:
+                        conv.status = "human"
+                await session.commit()
+        return settled
+
+    # Desk actions
+
+    async def take_over(self, conversation_id: str, who: str) -> None:
+        async with self._desk_turn(conversation_id) as ctx:
+            conv = ctx.conversation
+            if conv.status == "opted_out":
+                raise NotAllowed("This customer said STOP. Nobody may message them again.")
+            conv.status, conv.assigned_to = "human", who
+            ctx.event("TAKEN_OVER", {}, actor=who)
+
+    async def release(self, conversation_id: str, who: str) -> None:
+        async with self._desk_turn(conversation_id) as ctx:
+            conv = ctx.conversation
+            if conv.status != "human":
+                raise NotAllowed("This conversation is not taken over.")
+            conv.status = "done" if conv.outcome in ("rescheduled", "rto") else "waiting"
+            conv.assigned_to, conv.desk_reason, conv.last_agent_at = None, None, self.clock.now()
+            ctx.event("RELEASED", {}, actor=who)
+
+    async def human_message(self, conversation_id: str, who: str, text: str) -> None:
+        async with self._desk_turn(conversation_id) as ctx:
+            if ctx.conversation.status != "human":
+                raise NotAllowed("Take over the conversation before writing.")
+            if word := promise_in(text):
+                raise NotAllowed(f"This reads like a promise (“{word}”). Brands bill us for refunds, discounts and free delivery, so it was not sent.")
+            ctx.send(text.strip()[:2000], sender="human", author=who)
+
+    async def desk_write(self, conversation_id: str, who: str, action: str, payload: dict) -> WriteResult:
+        """A person books, corrects or returns. Same ledger, same checks, and the customer is told."""
+        async with self._desk_turn(conversation_id) as ctx:
+            conv, d = ctx.conversation, dict(ctx.conversation.draft)
+            person_in_charge = conv.status == "human"
+            if conv.status == "opted_out":
+                raise NotAllowed("This customer said STOP. The TMS does not accept changes for them.")
+            if action == "reattempt":
+                from datetime import date
+
+                day = date.fromisoformat(payload["date"])
+                if problem := date_problem(day, payload["slot"], self.clock.ist()):
+                    raise NotAllowed({"sunday": "No deliveries on Sunday.", "too_far": "Only today to 3 days ahead.",
+                                      "past": "That date has passed.", "slot_over": "That slot is already over today."}[problem])
+                payload = {**payload, "note": NOTE}
+                d.update(day=payload["date"], slot=payload["slot"])
+            elif action == "address":
+                pin = await self.clients.pincode(ctx.client.api_key, payload["pincode"])
+                if not pin.get("serviceable"):
+                    raise NotAllowed(f"We do not deliver to {payload['pincode']}.")
+                payload = {**payload, "city": city_for(payload["pincode"], None, ctx.shipment.address.get("city"))}
+                d.update({k: payload.get(k) for k in ("line1", "landmark", "pincode", "city")})
+            elif action == "rto":
+                d["rto"] = True
+            d.setdefault("done", [])
+            result = await self.ledger.write(ctx.session, ctx.client, ctx.shipment, conv, action, payload, actor=who)
+            if result.status == "confirmed" and not result.duplicate:
+                after = after_writes(Decision([], [], conv.stage, d, "waiting", conv.outcome), [result], ctx.facts())
+                after.say = after.say[:1]  # tell the customer what was done; the person asks the rest
+                if after.status == "waiting" or person_in_charge:
+                    after.status = conv.status
+                ctx.apply(after)
+            return result
+
+    def _desk_turn(self, conversation_id: str):
+        service = self
+
+        class _Turn:
+            async def __aenter__(self) -> TurnContext:
+                self.lock = service.lock(conversation_id)
+                await self.lock.acquire()
+                try:
+                    self.session = service.sessions()
+                    conv = await self.session.get(Conversation, conversation_id)
+                    if conv is None:
+                        raise NotFound("No such conversation")
+                    return await service._context(self.session, conv, await self.session.get(Shipment, conv.shipment_id))
+                except BaseException:
+                    await self.session.close()
+                    self.lock.release()
+                    raise
+
+            async def __aexit__(self, kind, *_):
+                try:
+                    if kind is None:
+                        await self.session.commit()
+                finally:
+                    await self.session.close()
+                    self.lock.release()
+
+        return _Turn()
+
+    # Shared helpers
+
+    async def upsert_shipment(self, session: AsyncSession, tenant: str, ndr: dict, state: dict | None = None) -> Shipment:
+        ship = await session.scalar(select(Shipment).where(Shipment.tenant == tenant, Shipment.awb == ndr["awb"]))
+        now = self.clock.now()
+        attempted = _parse_time(ndr.get("attempted_at"), now)
+        is_new = ship is None
+        if is_new:
+            ship = Shipment(tenant=tenant, awb=ndr["awb"], ndr_id="", created_at=now)
+            session.add(ship)
+        if ship.ndr_id != ndr["ndr_id"]:  # a first or a further failed attempt
+            customer = ndr.get("customer") or {}
+            ship.ndr_id, ship.brand, ship.reason_code = ndr["ndr_id"], ndr["brand"], ndr["reason_code"]
+            ship.courier_remark, ship.attempt_no, ship.attempted_at = ndr.get("courier_remark") or "", ndr.get("attempt_no") or 1, attempted
+            ship.payment_mode, ship.cod_amount = ndr.get("payment_mode") or "COD", ndr.get("cod_amount") or 0
+            ship.customer_name, ship.preferred_language = customer.get("name") or "", customer.get("preferred_language")
+            ship.phone_masked = mask_phone(customer.get("phone") or "")
+            ship.phone_hash = hash_phone(customer.get("phone") or "", self.settings.app_secret)
+            ship.address, ship.items, ship.ndr_open = ndr.get("address") or {}, ndr.get("items") or [], True
+            await session.flush()
+            session.add(Event(shipment_id=ship.id, kind="DELIVERY_FAILED", actor="courier", created_at=attempted,
+                              detail={"reason": ship.reason_code, "remark": ship.courier_remark, "attempt": ship.attempt_no}))
+            session.add(Event(shipment_id=ship.id, kind="NDR_RECEIVED", detail={}, actor="tms", created_at=now))
+        if state:
+            ship.address = state.get("address") or ship.address
+            ship.payment_mode = state.get("payment_mode") or ship.payment_mode
+            ship.ndr_open = state.get("status") == "NDR"
+        return ship
+
+    async def _context(self, session, conv, ship, client: TmsClient | None = None) -> TurnContext:
+        client = client or self.clients.get(self.vault.open(conv.tms_key_enc))
+        return TurnContext(session, conv, ship, client, self.clients, self.ledger, self.clock,
+                           await brand_settings(session, ship.brand), self.llm)
+
+    async def _latest_conversation(self, session, shipment_id: str) -> Conversation | None:
+        ship = await session.get(Shipment, shipment_id)
+        return await session.get(Conversation, ship.conversation_id) if ship.conversation_id else None
+
+    async def _agent_texts(self, session, conversation_id: str) -> list[str]:
+        return list((await session.scalars(select(Message.text).where(
+            Message.conversation_id == conversation_id, Message.sender != "customer").order_by(Message.id))).all())
+
+    def _opt_out_scope(self, conv: Conversation, ship: Shipment) -> str:
+        """STOP covers the person, so normally the phone. Sandbox test shipments all share one phone
+        number, so there it covers the shipment; otherwise one test's STOP would mute every later test."""
+        return f"phone:{ship.phone_hash}" if conv.source == "pilot" and ship.phone_hash else f"shipment:{ship.id}"
+
+    async def _remember_opt_out(self, session, conv, ship) -> None:
+        scope = self._opt_out_scope(conv, ship)
+        if await session.get(OptOut, scope) is None:
+            session.add(OptOut(scope=scope, created_at=self.clock.now()))
+
+
+def _order_facts(ship: Shipment) -> dict:
+    names = [i.get("name", "") for i in ship.items or []]
+    item = names[0] if names else "parcel"
+    if len(names) > 1:
+        item += f" +{len(names) - 1}"
+    return {"name": (ship.customer_name or "").split(" ")[0] or "Customer", "brand": ship.brand, "item": item, "amount": f"{ship.cod_amount:,}"}
+
+
+def _parse_time(value: str | None, default: datetime) -> datetime:
+    try:
+        return datetime.fromisoformat((value or "").replace("Z", "+00:00"))
+    except ValueError:
+        return default
+
+
+__all__ = ["AgentService", "NotAllowed", "NotFound", "TmsError"]

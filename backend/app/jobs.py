@@ -1,0 +1,87 @@
+"""Background work: poll the NDR feed, open conversations, remind, and finish pending writes."""
+
+import asyncio
+import logging
+from datetime import timedelta
+
+from sqlalchemy import select
+
+from .agent.service import AgentService, NotFound
+from .brands import brand_settings
+from .db import Shipment
+from .tms.client import TmsError
+
+log = logging.getLogger("jobs")
+
+
+class Jobs:
+    def __init__(self, settings, agent: AgentService):
+        self.settings, self.agent = settings, agent
+        self._tasks: list[asyncio.Task] = []
+
+    def start(self) -> None:
+        self._every(30, self.agent.settle_pending)
+        self._every(30, self.agent.remind_and_hand_over)
+        if self.settings.poll_enabled and self.settings.tms_api_key:
+            self._every(self.settings.poll_interval_s, self.poll_and_contact)
+
+    async def stop(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    def _every(self, seconds: int, job) -> None:
+        async def loop():
+            while True:
+                try:
+                    await job()
+                except Exception:  # one bad round must not stop the loop
+                    log.exception("job failed name=%s", job.__name__)
+                await asyncio.sleep(seconds)
+
+        self._tasks.append(asyncio.create_task(loop(), name=job.__name__))
+
+    async def poll_and_contact(self) -> None:
+        await self.poll()
+        await self.contact_next(self.settings.outreach_batch)
+
+    async def poll(self) -> int:
+        """Read the whole open feed. The webhook drops events, so this is the source of truth.
+
+        Rows can shift between pages while NDRs close; anything missed is picked up next round.
+        """
+        client, new = self.agent.clients.get(self.settings.tms_api_key), 0
+        async for _page, rows in client.open_ndrs():
+            async with self.agent.sessions() as session:
+                known = dict((await session.execute(select(Shipment.awb, Shipment.ndr_id).where(
+                    Shipment.tenant == client.tenant, Shipment.awb.in_([r["awb"] for r in rows])))).all())
+                for ndr in rows:
+                    if known.get(ndr["awb"]) != ndr["ndr_id"]:
+                        await self.agent.upsert_shipment(session, client.tenant, ndr)
+                        new += 1
+                await session.commit()
+        log.info("poll finished new=%d", new)
+        return new
+
+    async def contact_next(self, limit: int, manual: bool = False) -> int:
+        """Open conversations for fresh failures, newest first, inside the brand's contact hours."""
+        if not self.settings.tms_api_key:
+            return 0
+        now, tenant = self.agent.clock.now(), self.agent.clients.get(self.settings.tms_api_key).tenant
+        query = select(Shipment.awb, Shipment.brand).where(
+            Shipment.tenant == tenant, Shipment.ndr_open, Shipment.conversation_id.is_(None)).order_by(Shipment.attempted_at.desc()).limit(limit)
+        if not manual:  # a person may choose to contact older cases; the machine may not
+            query = query.where(Shipment.attempted_at >= now - timedelta(hours=self.settings.outreach_max_age_h))
+        async with self.agent.sessions() as session:
+            rows = (await session.execute(query)).all()
+            open_now = {b: (await brand_settings(session, b)).in_contact_hours(self.agent.clock.ist()) for b in {b for _, b in rows}}
+        contacted = 0
+        for awb, brand in rows:
+            if not (manual or open_now[brand]):
+                continue
+            try:
+                await self.agent.start(awb, self.settings.tms_api_key, background=not manual)
+                contacted += 1
+            except (TmsError, NotFound) as exc:
+                log.warning("could not contact awb=%s error=%s", awb, type(exc).__name__)
+        return contacted
