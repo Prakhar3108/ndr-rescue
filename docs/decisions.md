@@ -76,7 +76,23 @@ Each row had at least two good options. The tie-breaker was what the engineer wh
 | Console | React, TypeScript, Tailwind, React Query | Streamlit. Rejected: takeover needs a real UI |
 | Hosting | Docker on Render | AWS. More setup than a 5-day pilot deserves |
 
-## 8. Known limits
+## 8. What we took from others
+
+We studied established projects that met the same problems, and took only what serves this brief.
+
+| Project | Idea | What we did with it |
+|---|---|---|
+| [Chatwoot](https://github.com/chatwoot/chatwoot) | Ready-made replies, private notes | Replies **in the customer's language** with English labels, so a desk agent can answer in Tamil without knowing it. Notes only colleagues see |
+| [Rasa](https://github.com/RasaHQ/rasa) | Corrections and cancellations are normal, plan for them | "No, leave it" returns to the booking that stood before |
+| [τ-bench](https://github.com/sierra-research/tau2-bench) | Pass the same task every time | `evals.run --repeat 4` under different failures |
+| [Presidio](https://github.com/data-privacy-stack/presidio) | ID formats are personal data too | PAN numbers and one-time codes are masked |
+| NDR products (ClickPost, Shipmozo, Base) | A parcel goes back after 2 or 3 tries, and calls are worth most on valuable orders. Tag the reasons | The desk queue puts repeat failures first, then value. The reason for a return goes into the TMS and the numbers |
+
+**Our own addition:** we count customers who say *nobody came*, by city. The courier reported an attempt, so each one is a claim worth checking against GPS.
+
+**Not taken:** discounts to win back a refused order (some NDR products suggest it) because Ritu forbids them, and automatic voice calls, which are her decision.
+
+## 9. Known limits
 
 - One process: the rate limiter and conversation locks are in memory.
 - Slot hours (morning to 12, afternoon to 4, evening to 8) are our assumption.

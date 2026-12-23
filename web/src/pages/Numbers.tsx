@@ -4,7 +4,7 @@ import { api, type EvalReport, type Metrics } from "../api";
 import { Problem } from "../components/State";
 import { LANGUAGE, OUTCOME, REASON, minutes, rupees } from "../labels";
 
-const SETS = [["samples", "300 sample conversations"], ["hard", "Hard cases"], ["heldout", "Held-out set 1"], ["heldout2", "Held-out set 2"]] as const;
+const SETS = [["samples", "300 sample conversations"], ["hard", "Hard cases"], ["heldout", "Held-out set 1"], ["heldout2", "Held-out set 2"], ["heldout3", "Held-out set 3"]] as const;
 
 export function Numbers() {
   const [source, setSource] = useState("");
@@ -55,6 +55,13 @@ export function Numbers() {
         <div className="grid gap-6 md:grid-cols-2">
           <section className="card p-4"><h2 className="mb-2 font-semibold">Outcomes</h2><Counts data={m.outcomes} names={OUTCOME} /></section>
           <section className="card p-4"><h2 className="mb-2 font-semibold">Languages</h2><Counts data={m.languages} names={LANGUAGE} /></section>
+          <section className="card p-4"><h2 className="mb-2 font-semibold">Why parcels go back</h2><Counts data={m.return_reasons} names={{}} /></section>
+          <section className="card p-4">
+            <h2 className="mb-2 font-semibold">“Nobody came”</h2>
+            <p className="mb-2">{m.claimed_no_visit} {m.claimed_no_visit === 1 ? "customer says" : "customers say"} the courier never came or called.</p>
+            <Counts data={m.claimed_no_visit_by_city} names={{}} />
+            <p className="mt-2 text-[13px] text-muted">A claim, not proof. Compare it with the courier's GPS before raising it.</p>
+          </section>
           <section className="card p-4">
             <h2 className="mb-2 font-semibold">Writing to the TMS</h2>
             <Counts data={{ a: m.writes_confirmed, b: m.writes_retried, c: m.writes_pending }} names={{ a: "Confirmed writes", b: "Needed a retry", c: "Still trying" }} />
@@ -62,7 +69,7 @@ export function Numbers() {
           <section className="card p-4">
             <h2 className="mb-2 font-semibold">Accuracy on test conversations</h2>
             {SETS.map(([k, label]) => { const s = ev.data?.[k]; return s && <p key={k} className="flex justify-between border-t border-line py-1.5 first-of-type:border-0"><span>{label}</span><span className="tabular-nums">{s.passed} of {s.total}</span></p>; })}
-            <p className="mt-2 text-[13px] text-muted">Scores after tuning. On first contact with new wording the rules alone got about 82%. See docs/evaluation.md.</p>
+            <p className="mt-2 text-[13px] text-muted">Scores after tuning. On first contact with new wording the rules alone got 82 to 85%. See docs/evaluation.md.</p>
           </section>
         </div>
       </div>

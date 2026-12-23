@@ -68,15 +68,22 @@ function Messages({ detail }: { detail: Detail }) {
 
 function Composer({ detail, busy, send }: { detail: Detail; busy: boolean; send: (text: string) => Promise<unknown> }) {
   const [text, setText] = useState("");
+  const quick = useQuery({ queryKey: ["quick", detail.conversation_id, detail.language], enabled: detail.status === "human", staleTime: 60000,
+    queryFn: () => api<{ label: string; text: string }[]>(`/conversations/${detail.conversation_id}/quick-replies`) });
   if (!detail.conversation_id) return null;
   if (detail.status !== "human")
     return <p className="border-t border-line bg-white px-4 py-3 text-muted">{detail.status === "opted_out" ? "Nobody can message this customer any more." : "The assistant is handling this. Take over to write yourself."}</p>;
   const submit = () => { if (text.trim()) send(text).then(() => setText(""), () => undefined); };
   return (
-    <form className="flex items-end gap-2 border-t border-line bg-white p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form className="border-t border-line bg-white p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <div className="mb-2 flex flex-wrap gap-1.5" aria-label={`Ready-made replies in ${LANGUAGE[detail.language ?? "en"]}`}>
+        {quick.data?.map((r) => <button key={r.label} type="button" title={r.text} onClick={() => setText(r.text)} className="rounded-full border border-line px-2.5 py-0.5 text-[13px] hover:bg-canvas">{r.label}</button>)}
+      </div>
+      <div className="flex items-end gap-2">
       <textarea className="field h-auto min-h-9 flex-1 resize-none py-1.5" rows={2} aria-label="Message to the customer" placeholder={`Write in ${LANGUAGE[detail.language ?? "en"]}`} value={text}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
       <button className="btn btn-main" disabled={busy || !text.trim()}>Send</button>
+      </div>
     </form>
   );
 }
@@ -100,12 +107,13 @@ function Actions({ s, busy, run }: { s: Detail; busy: boolean; run: (body: objec
   const [open, setOpen] = useState("");
   const [note, setNote] = useState("");
   const [slot, setSlot] = useState({ date: days[1] ?? days[0]!, slot: "morning" });
-  const [address, setAddress] = useState({ line1: s.address.line1 ?? "", landmark: s.address.landmark ?? "", pincode: s.address.pincode ?? "" });
+  const current = () => ({ line1: s.address.line1 ?? "", landmark: s.address.landmark ?? "", pincode: s.address.pincode ?? "" });
+  const [address, setAddress] = useState(current);
   const go = (body: object) => run(body).then((r) => {
     setNote(r.status === "confirmed" ? "The TMS confirmed it, and the customer was told." : r.status === "pending" ? "The TMS did not answer. We keep trying with the same key." : `The TMS refused: ${r.code}`);
     setOpen("");
   }, () => setNote(""));
-  const tab = (id: string, label: string) => <button className={`btn h-8 px-2.5 text-[13px] ${open === id ? "border-brand bg-brand-soft" : ""}`} aria-expanded={open === id} onClick={() => { setOpen(open === id ? "" : id); setNote(""); }}>{label}</button>;
+  const tab = (id: string, label: string) => <button className={`btn h-8 px-2.5 text-[13px] ${open === id ? "border-brand bg-brand-soft" : ""}`} aria-expanded={open === id} onClick={() => { setOpen(open === id ? "" : id); setNote(""); if (id === "address") setAddress(current()); }}>{label}</button>;
 
   return (
     <div className="border-b border-line p-4">
@@ -148,6 +156,7 @@ function Records({ s }: { s: Detail }) {
       <div role="tablist" className="mb-3 flex gap-4 border-b border-line">
         {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 pb-1.5 font-medium ${tab === k ? "border-brand" : "border-transparent text-muted hover:text-ink"}`}>{label}</button>)}
       </div>
+      {tab === "timeline" && <AddNote id={s.id} />}
       {tab === "timeline" && (
         <ol className="space-y-3 border-l-2 border-line pl-4">
           {s.timeline.map((e) => (
@@ -175,6 +184,21 @@ function Records({ s }: { s: Detail }) {
         </div>
       )}
     </div>
+  );
+}
+
+function AddNote({ id }: { id: string }) {
+  const client = useQueryClient();
+  const [text, setText] = useState("");
+  const add = useMutation({ mutationFn: () => api(`/shipments/${id}/notes`, { text }), onSuccess: () => { setText(""); void client.invalidateQueries({ queryKey: ["shipment", id] }); } });
+  return (
+    <form className="mb-4" onSubmit={(e) => { e.preventDefault(); if (text.trim()) add.mutate(); }}>
+      <div className="flex gap-2">
+        <input className="field" aria-label="Note for colleagues" placeholder="Note for colleagues" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
+        <button className="btn" disabled={add.isPending || !text.trim()}>Add</button>
+      </div>
+      {add.error && <p role="alert" className="mt-1 text-bad">{(add.error as Error).message}</p>}
+    </form>
   );
 }
 

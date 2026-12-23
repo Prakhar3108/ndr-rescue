@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --react-plugin -D react/rules-of-hooks -D react/exhaustive-deps src"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
@@ -19,6 +20,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"

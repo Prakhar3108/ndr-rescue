@@ -43,16 +43,20 @@ def _confirm(p: dict, lang: str, facts: dict) -> str:
 
 
 _PROMISE = words(
-    r"discount\w*|\d+ ?% ?off|refund\w*|cash ?back|coupon\w*|voucher\w*|free (?:delivery|shipping|gift)|no (?:delivery )?charges?|compensat\w+|waive\w*|money back|paise? wapas",
+    r"discount\w*|\d+ ?(?:%|percent) ?(?:off|less|discount)?|(?:rs\.? ?|₹ ?|rupees? )?\d+ ?(?:rs|rupees?|/-)? ?(?:off|less|kam|cheaper)|refund\w*|cash ?back|coupon\w*|voucher\w*|free (?:delivery|shipping|gift)|no (?:delivery )?charges?|compensat\w+|waive\w*|money back|paise? wapas",
     r"छूट|डिस्काउंट|रिफंड|कैशबैक|मुफ्त|फ्री|पैसे वापस", r"தள்ளுபடி|ரீஃபண்ட்|இலவச|கேஷ்பேக்|பணம் திரும்ப")
-_DENIAL = words(
-    r"not|cannot|can't|cant|unable|no (?:discount|refund|offer)|don't|do not|won't|nahi+n?|nai|illa\w*|mudiya\w*",
-    r"नहीं", r"முடியாது|இல்லை|இயலாது")
+_GIVE = r"(?:able to |going to |allowed to )?(?:offer|give|provide|promise|do|have|get|allow|arrange|issue|approve|waive)"
+_DENIAL_BEFORE = re.compile(  # "we cannot give (you) a", right before the offer: "don't worry, 10% off" is no refusal
+    rf"(?:(?:can(?:no|')t|can not|cannot|do not|don't|does not|won't|will not|unable to|not) {_GIVE}(?: \w+){{0,4}}|(?:there is |there are |sorry,? )?\bno|without|not (?:a|any)|nor|or) ?$")
+_DENIAL_AFTER = words(
+    r"(?:\w+ ){0,3}(?:nahi+n?|nai|illa\w*|mudiya\w*)|(?:is |are )?(?:not (?:possible|available|allowed|something)|cannot)", r"(?:\S+ ){0,3}नहीं", r"(?:\S+ ){0,3}(?:முடியாது|இல்லை|இயலாது)")
 
 
 def promise_in(text: str) -> str | None:
     """The word that makes this message a promise, or None. "We cannot give a discount" is fine."""
-    for sentence in re.split(r"[.!?\n।]", norm(text)):
-        if (hit := _PROMISE.search(sentence)) and not _DENIAL.search(sentence):
-            return hit[0]
+    for sentence in re.split(r"(?<!rs)[.!?\n।]", norm(text)):
+        for hit in _PROMISE.finditer(sentence):
+            refused = _DENIAL_BEFORE.search(sentence[: hit.start()]) or _DENIAL_AFTER.match(sentence[hit.end():].lstrip())
+            if not refused:
+                return hit[0]
     return None

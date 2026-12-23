@@ -12,7 +12,7 @@ FIXED_NOT_BOOKED = ("address_fixed", "prepaid")
 
 
 async def compute(session: AsyncSession, source: str | None = None) -> dict:
-    query = select(Conversation, Shipment.reason_code, Shipment.brand, Shipment.attempted_at).join(Shipment, Shipment.id == Conversation.shipment_id)
+    query = select(Conversation, Shipment.reason_code, Shipment.brand, Shipment.attempted_at, Shipment.address).join(Shipment, Shipment.id == Conversation.shipment_id)
     if source:
         query = query.where(Conversation.source == source)
     rows = [r for r in (await session.execute(query)).all() if r[0].last_agent_at and r[0].outcome not in ("already_booked", "replaced")]
@@ -27,8 +27,11 @@ async def compute(session: AsyncSession, source: str | None = None) -> dict:
     reminders = (await session.scalars(select(Event.conversation_id).where(Event.kind == "REMINDER_SENT"))).all()
     minutes = [(c.resolved_at - c.created_at).total_seconds() / 60 for c in resolved]
 
+    claims = (await session.execute(select(Event.conversation_id, Event.shipment_id).where(Event.kind == "CLAIMED_NO_VISIT"))).all()
+    claimed = {shipment_id for conv_id, shipment_id in claims if conv_id in ids}
+    cities = {r[0].shipment_id: (r[4] or {}).get("city") or "Unknown" for r in rows}
     by_reason = {}
-    for conv, reason, _brand, _at in rows:
+    for conv, reason, *_ in rows:
         row = by_reason.setdefault(reason, {"contacted": 0, "rescued": 0, "returned": 0, "desk": 0})
         row["contacted"] += 1
         row["rescued"] += conv.outcome == "rescheduled"
@@ -50,6 +53,9 @@ async def compute(session: AsyncSession, source: str | None = None) -> dict:
         "outcomes": dict(Counter(c.outcome or "open" for c in convs)),
         "languages": dict(Counter(c.language for c in convs)),
         "by_reason": by_reason,
+        "return_reasons": dict(Counter(w.payload.get("reason") or "Not given" for w in writes if w.action == "rto" and w.status == "confirmed")),
+        "claimed_no_visit": len(claimed),
+        "claimed_no_visit_by_city": dict(Counter(cities[x] for x in claimed).most_common(5)),
         "cost_inr": round(cost, 2),
         "cost_per_rescue_inr": round(cost / len(rescued), 2) if rescued else None,
         "reminders": sum(1 for c in reminders if c in ids),

@@ -197,7 +197,7 @@ def _strip_lead(segment: str) -> str:
 def _split_landmark(segment: str, expecting: str | None) -> tuple[str | None, str | None]:
     """'Flat 3 Rose Villa near SBI ATM' -> ('Flat 3 Rose Villa', 'SBI ATM')"""
     if m := _LANDMARK_BEFORE.search(segment):
-        name = m["x"]
+        name = re.sub(r"^(?:add|likh|likho|note|update)(?: (?:karo|kar do|kijiye|lo|do|it|as))*[\s:,-]+", "", m["x"], flags=re.I)
         while (inner := _LANDMARK_BEFORE.match(name)) and inner["x"] != name:  # "Landmark: opposite City Mall"
             name = inner["x"]
         if inner := _LANDMARK_AFTER.match(name):  # "landmark shiv mandir ke paas"
@@ -218,6 +218,8 @@ def _is_place(piece: str, expecting: str | None, started: bool) -> bool:
         return False
     if YES.fullmatch(n) or NO.fullmatch(n):
         return False
+    if re.match(r"(?:c/o|s/o|w/o|d/o|care of)\b", n):
+        return True
     if HOUSE.match(piece) and not re.search(r"\b(?:am|pm|baje|days?|din)\b|बजे|மணி", n):
         return True
     if re.search(r"(?<![a-z])(?:no|number)\.? ?\d", n):  # "ghar no 118"
@@ -230,6 +232,7 @@ def _is_place(piece: str, expecting: str | None, started: bool) -> bool:
 
 
 def _clean(piece: str) -> str:
+    piece = re.sub(r"(?<=\d)[ ,]+(?:not|nahi|instead of|नहीं|இல்லை) \S*\d\S*$", "", piece, flags=re.I)  # "19 not 9"
     for _ in range(3):
         shorter = _TAIL.sub("", piece).strip(" ,.;:-")
         if shorter == piece:

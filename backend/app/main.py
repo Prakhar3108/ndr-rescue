@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
@@ -16,7 +17,7 @@ from .clock import Clock
 from .config import Settings, get_settings
 from .db import create_tables, make_engine, make_sessions
 from .jobs import Jobs
-from .pii import PiiLogFilter
+from .pii import PiiLogFilter, SafeFormatter
 from .tms.client import TmsClients, TmsError
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -26,9 +27,13 @@ log = logging.getLogger("app")
 def setup_logging() -> None:
     handler = logging.StreamHandler()
     handler.addFilter(PiiLogFilter())
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    handler.setFormatter(SafeFormatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    for name in ("uvicorn", "uvicorn.error"):  # through our filter too
+        logging.getLogger(name).handlers.clear()
+        logging.getLogger(name).propagate = True
+    logging.getLogger("uvicorn.access").disabled = True  # its lines contain chat links
 
 
 def create_app(settings: Settings | None = None, *, transport=None, clock: Clock | None = None, llm=None, run_jobs: bool = True) -> FastAPI:
@@ -54,6 +59,8 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
             state.jobs.start()
         if settings.app_secret == Settings.model_fields["app_secret"].default:
             log.warning("APP_SECRET is not set: anyone could forge a desk sign-in. Set it before going live.")
+        if settings.ops_password == Settings.model_fields["ops_password"].default and not settings.demo_mode:
+            log.warning("OPS_PASSWORD is the published default. Set your own before going live.")
         log.info("started eval_hooks=%s llm=%s polling=%s", settings.eval_hooks_enabled, reader is not None,
                  run_jobs and settings.poll_enabled and bool(settings.tms_api_key))
         yield
@@ -72,6 +79,11 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
     async def _not_found(_: Request, exc: NotFound):
         return JSONResponse({"detail": str(exc)}, 404)
 
+    @app.exception_handler(RequestValidationError)
+    async def _bad_request(_: Request, exc: RequestValidationError):
+        """Say which field is wrong, without echoing what was sent."""
+        return JSONResponse({"detail": [{"field": ".".join(map(str, e["loc"][1:])), "problem": e["msg"]} for e in exc.errors()]}, 422)
+
     @app.get("/healthz", tags=["health"])
     async def healthz(request: Request) -> dict:
         async with request.app.state.sessions() as session:
@@ -83,8 +95,11 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
         """ndr.created. The body is only a hint: we read the NDR back from the TMS ourselves."""
         if not settings.webhook_secret or not hmac.compare_digest(secret.encode(), settings.webhook_secret.encode()):
             raise HTTPException(404, "Not Found")
-        body = await request.json()
-        ndr = body.get("data") or body.get("ndr") or body
+        try:
+            body = await request.json()
+        except ValueError:
+            raise HTTPException(422, "The event is not JSON") from None
+        ndr = (body.get("data") or body.get("ndr") or body) if isinstance(body, dict) else None
         awb = ndr.get("awb") if isinstance(ndr, dict) else None
         if not isinstance(awb, str):
             raise HTTPException(422, "No awb in the event")
@@ -108,7 +123,7 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
     @app.get("/{path:path}", include_in_schema=False)
     async def console(path: str):
         """The built React app, with client-side routes falling back to index.html."""
-        if path.startswith("api/"):
+        if path.startswith("api/") or "\x00" in path:
             raise HTTPException(404, "Not Found")
         file = (STATIC / path).resolve()
         if path and file.is_file() and file.is_relative_to(STATIC):

@@ -8,12 +8,15 @@ import hashlib
 import hmac
 import logging
 import re
+import traceback
 
 from .nlu.address import CITY_NAMES, PLACE_WORD
 from .nlu.text import norm, tidy, words
 
 _URL = re.compile(r"https?://\S+|www\.\S+", re.I)
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+_PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.I)  # Indian tax id
+_CODE = re.compile(r"\b(otp|pin|cvv|password|code)\b(\W+(?:is|hai|no|number)\b)?\W*\d{3,}", re.I)
 _UPI = re.compile(r"[\w.\-]{2,}@[a-zA-Z]{2,}")
 _AWB = re.compile(r"\bDLV\w+\b", re.I)
 _PHONE = re.compile(r"(?<!\d)(?:\+?91[ -]?|0)?[6-9](?:[ -]?\d){9}(?!\d)")
@@ -41,7 +44,9 @@ def mask(text: str, name: str = "", address: dict | None = None) -> str:
     text = _EMAIL.sub("[EMAIL]", text)
     text = _UPI.sub("[UPI]", text)
     text = _AWB.sub("[AWB]", text)
+    text = _PAN.sub("[ID]", text)
     text = _PHONE.sub("[PHONE]", text)
+    text = _CODE.sub(r"\1 [CODE]", text)
     text = _LONG_NUMBER.sub("[NUMBER]", text)
     text = _SPOKEN_DIGITS.sub("[NUMBER] ", text)
     text = _CITY.sub("[CITY]", text)
@@ -54,7 +59,7 @@ def mask(text: str, name: str = "", address: dict | None = None) -> str:
 def check_egress(text: str, name: str = "", address: dict | None = None) -> None:
     bare = re.sub(r"\[[A-Z]+\]", " ", text)
     lowered = norm(bare)
-    if _LONG_NUMBER.search(bare) or "@" in bare or _SPOKEN_DIGITS.search(bare):
+    if _LONG_NUMBER.search(bare) or "@" in bare or _PAN.search(bare) or _SPOKEN_DIGITS.search(bare):
         raise PiiLeak("number or contact detail")
     if _NAMED_PLACE.search(lowered) or (PLACE_WORD.search(lowered) and re.search(r"\d", bare)):
         raise PiiLeak("possible address")
@@ -91,3 +96,16 @@ class PiiLogFilter(logging.Filter):
         message = self._KEY.sub("[KEY]", record.getMessage())
         record.msg, record.args = _LONG_NUMBER.sub("[NUMBER]", _EMAIL.sub("[EMAIL]", message)), ()
         return True
+
+
+class SafeFormatter(logging.Formatter):
+    """Error traces keep where it broke and which kind of error, not the text: that can quote a customer."""
+
+    def formatException(self, ei) -> str:
+        lines = []
+        exc: BaseException | None = ei[1]
+        while exc is not None:
+            frames = traceback.extract_tb(exc.__traceback__)[-6:]
+            lines.append(type(exc).__name__ + "".join(f"\n  at {f.filename}:{f.lineno} {f.name}" for f in frames))
+            exc = exc.__cause__ or exc.__context__
+        return "\ncaused by ".join(lines)

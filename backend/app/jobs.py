@@ -24,6 +24,7 @@ class Jobs:
         self._every(30, self.agent.remind_and_hand_over)
         if self.settings.poll_enabled and self.settings.tms_api_key:
             self._every(self.settings.poll_interval_s, self.poll_and_contact)
+            self._every(24 * 3600, self.register_webhook)
 
     async def stop(self) -> None:
         for task in self._tasks:
@@ -40,6 +41,13 @@ class Jobs:
                 await asyncio.sleep(seconds)
 
         self._tasks.append(asyncio.create_task(loop(), name=job.__name__))
+
+    async def register_webhook(self) -> None:
+        """Ask the TMS to tell us about new NDRs. It only saves waiting time: polling finds everything anyway."""
+        s = self.settings
+        if s.public_url and s.webhook_secret:
+            await self.agent.clients.get(s.tms_api_key).register_webhook(f"{s.public_url.rstrip('/')}/api/webhooks/tms/{s.webhook_secret}")
+            log.info("webhook registered")
 
     async def poll_and_contact(self) -> None:
         await self.poll()

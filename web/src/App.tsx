@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { session } from "./api";
+import { ErrorBoundary } from "./components/State";
 import { Brands } from "./pages/Brands";
 import { Chat } from "./pages/Chat";
 import { Desk } from "./pages/Desk";
@@ -36,6 +37,7 @@ export function App() {
 }
 
 function Shell() {
+  const { pathname } = useLocation();
   const link = ({ isActive }: { isActive: boolean }) =>
     `rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${isActive ? "bg-white/15 text-white" : "text-white/75 hover:text-white"}`;
   return (
@@ -51,7 +53,7 @@ function Shell() {
         <span className="ml-auto hidden text-white/75 md:block">{session.name()}</span>
         <button className="whitespace-nowrap text-white/75 hover:text-white" onClick={() => { session.clear(); window.dispatchEvent(new Event("signed-out")); }}>Sign out</button>
       </header>
-      <main className="min-h-0 flex-1"><Outlet /></main>
+      <main className="min-h-0 flex-1"><ErrorBoundary key={pathname}><Outlet /></ErrorBoundary></main>
     </div>
   );
 }

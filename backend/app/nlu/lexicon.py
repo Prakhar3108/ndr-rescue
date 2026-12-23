@@ -81,7 +81,7 @@ ABUSE = words(
 
 RETURN = words(
     r"(?:do not|don't|dont|didn't|didnt|no longer|not) (?:want|need|interested)(?: \w+){0,3}|not interested|"
-    r"cancel(?:led|lation)?(?: \w+){0,2}|return(?: it| this| the| kar\w*| order| parcel| back)?(?: \w+)?|take (?:it|this) back|send (?:it|this) back|"
+    r"cancel(?:led|lation)?(?: \w+){0,2}|return(?: it| this| the| kar\w*| order| parcel| back)?(?: \w+)?|take (?:it|this|(?:the|my|your) \w+)? ?back|send (?:it|this|(?:the|my|your) \w+)? ?back|not (?:taking|accepting) (?:it|this)|"
     r"refus\w+|reject(?: it)?|stop (?:the )?delivery|"
     r"naa?hi+n? (?:chah?iye?|chaiye|chahie|lena|lunga|lungi|mangta|chahta|chahti)|(?:chah?iye?|chaiye|lena) (?:hi )?naa?hi+n?|"
     r"mat (?:bhejo|lao|laana|lana)|"
@@ -163,11 +163,20 @@ DISPUTE = words(  # things only a person can settle
     r"मिल (?:गया|चुका)(?: \S+)?|(?:पेमेंट|भुगतान|पैसे)(?: \S+)? (?:कर दिया|दे दिए|हो गया|दे दिया)(?: \S+)?|टूटा|खराब (?:सामान|प्रोडक्ट)",
     r"(?:ஏற்கனவே|ஏற்கெனவே) \S+|வந்துவிட்டது|கிடைத்துவிட்டது|கிடைச்சிருச்சு|பணம் கட்டி|உடைந்த",
 )
-COMPLAINT = words(  # "nobody came": say sorry, then carry on
+NO_VISIT = words(  # "nobody came": say sorry, carry on, and count it, because the courier reported an attempt
     r"(?:no ?one|nobody|no body|never|didn't|did not|didnt) (?:came|come|called|call|rang|visited|contacted|reached|knocked)(?: \w+){0,3}|(?:was|were) (?:at )?home(?: \w+){0,3}|"
-    r"koi (?:nahi+n?|nai)? ?(?:aaya|aya|call)(?: \w+){0,3}|(?:call|phone) (?:hi )?(?:nahi+n?|nai) (?:kiya|aaya|aya)(?: \w+)?|ghar (?:pe|par) (?:hi )?(?:tha|thi|the)|yaa?rum (?:varala|vara\w*|call)(?: \w+)?|late",
+    r"koi (?:nahi+n?|nai)? ?(?:aaya|aya|call)(?: \w+){0,3}|(?:call|phone) (?:hi )?(?:nahi+n?|nai) (?:kiya|aaya|aya)(?: \w+)?|ghar (?:pe|par) (?:hi )?(?:tha|thi|the)|yaa?rum (?:varala|vara\w*|call)(?: \w+)?|(?:rang|knocked)",
     r"कोई (?:नहीं )?(?:आया|कॉल)(?: \S+){0,2}|(?:कॉल|फोन)(?: ही)? नहीं (?:किया|आया)|घर (?:पर|पे)(?: ही)? (?:था|थी|थे)",
     r"யாரும் (?:வரவில்லை|வரல|அழைக்கவில்லை|கூப்பிடல)|(?:கால்|போன்) வரவில்லை|வீட்டில்தான் இரு",
+)
+TOO_LATE = words(r"too late|(?:very |so )?late(?: delivery)?|delay\w*|der (?:ho gayi|kar di|se)(?: \w+)?|bahut der|itne din|took (?:too|so) long", r"देर(?: \S+){0,2}|इतने दिन", r"தாமத|லேட்")
+# Why people send parcels back. The brand can fix some of these, so the reason goes into the TMS and the numbers.
+RETURN_WHY = (
+    ("Bought it elsewhere", words(r"cheaper|sasta|(?:bought|got|buy|purchased|found)(?: \w+){0,3} (?:elsewhere|already|shop|store|else|market|local\w*)|(?:dusri|dusre|kahin aur)(?: \w+){0,3}|le liya", r"सस्ता|कहीं और(?: \S+)?|दूसर[ीे] (?:जगह|दुकान)", r"வேற (?:கடை|இடத்)|மலிவா|ஏற்கனவே வாங்கி")),
+    ("Took too long", TOO_LATE),
+    ("Ordered by mistake", words(r"by mistake|mistakenly|accident\w*|galti se|galti", r"गलती(?: से)?", r"தவறுதலா|தப்பா ஆர்டர்")),
+    ("Problem with the product", words(r"quality|wrong (?:colou?r|size|item|product|one)|damaged?|broken|fake|duplicate|kharab|nakli|(?:looked|looks) bad|defective", r"क्वालिटी|खराब|नकली|टूटा|गलत (?:साइज|रंग|सामान)", r"தரம்|மோசமான (?:பொருள்|தரம்)|உடைந்த")),
+    ("No longer needed", words(r"(?:no longer|don't|dont|do not|not) need\w*(?: \w+)?|zaroo?rat nahi+n?|need nahi+n?|changed my mind|mann badal\w*", r"ज़रूरत नहीं|मन बदल", r"தேவையில்லை|தேவை இல்லை")),
 )
 EXCUSE = words(  # why the first attempt failed: understood, but nothing to act on
     r"(?:was|were|wasn't|weren't)(?: not)?(?: at)?(?: home| travelling| traveling| busy| out| away| in a meeting| at office| at work| sleeping| available)(?: of station| of town)?|"

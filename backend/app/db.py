@@ -77,7 +77,6 @@ class Conversation(Base):
     stage: Mapped[str] = mapped_column(String(20), default="opening")
     draft: Mapped[dict] = mapped_column(default=dict)
     outcome: Mapped[str | None] = mapped_column(String(20), index=True)
-    outcome_detail: Mapped[dict] = mapped_column(default=dict)
     desk_reason: Mapped[str | None] = mapped_column(String(200))
     language: Mapped[str] = mapped_column(String(10), default="en", index=True)
     assigned_to: Mapped[str | None] = mapped_column(String(80))
@@ -178,7 +177,7 @@ class BrandConfig(Base):
 
 def make_engine(url: str) -> AsyncEngine:
     if url.startswith("sqlite"):
-        engine = create_async_engine(url, connect_args={"timeout": 30})
+        engine = create_async_engine(url, connect_args={"timeout": 30}, hide_parameters=True)
         from sqlalchemy import event as sa_event
 
         @sa_event.listens_for(engine.sync_engine, "connect")
@@ -190,7 +189,7 @@ def make_engine(url: str) -> AsyncEngine:
             cur.close()
 
         return engine
-    return create_async_engine(url, pool_size=8, max_overflow=8, pool_pre_ping=True)
+    return create_async_engine(url, pool_size=8, max_overflow=8, pool_pre_ping=True, hide_parameters=True)
 
 
 def make_sessions(engine: AsyncEngine) -> async_sessionmaker:

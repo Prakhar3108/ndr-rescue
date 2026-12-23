@@ -54,7 +54,7 @@ _T: dict[str, tuple[str, str, str, str]] = {
         "We came to deliver it but could not reach you. When should we come again? Tell me the day, and morning, afternoon or evening.",
         "Hum delivery ke liye aaye the par aapse baat nahi ho paayi. Dobara kab aayein? Din bataiye, aur subah, dopahar ya shaam.",
         "हम डिलीवरी के लिए आए थे पर आपसे संपर्क नहीं हो पाया। दोबारा कब आएँ? दिन बताइए, और सुबह, दोपहर या शाम।",
-        "டெலிவரிக்கு வந்தோம், ஆனால் உங்களை தொடர்பு கொள்ள முடியவில்லை. மீண்டும் எப்போது வரலாம்? நாளையும், காலை, மதியம் அல்லது மாலை என்றும் சொல்லுங்கள்.",
+        "டெலிவரிக்கு வந்தோம், ஆனால் உங்களை தொடர்பு கொள்ள முடியவில்லை. மீண்டும் எப்போது வரலாம்? எந்த நாள், காலை, மதியம் அல்லது மாலை என்று சொல்லுங்கள்.",
     ),
     "open_FUTURE_DELIVERY_REQUESTED": (
         "You asked us to come later. Which day suits you, and morning, afternoon or evening?",
@@ -72,7 +72,7 @@ _T: dict[str, tuple[str, str, str, str]] = {
         "Cash was not ready when we came. Would you like to pay online instead? Or tell me a day and time when cash will be ready.",
         "Jab hum aaye tab cash ready nahi tha. Kya aap online pay karna chahenge? Ya woh din aur samay bataiye jab cash ready rahega.",
         "जब हम आए तब नकद तैयार नहीं था। क्या आप ऑनलाइन भुगतान करना चाहेंगे? या वह दिन और समय बताइए जब नकद तैयार रहेगा।",
-        "நாங்கள் வந்தபோது பணம் தயாராக இல்லை. ஆன்லைனில் செலுத்த விரும்புகிறீர்களா? அல்லது பணம் தயாராக இருக்கும் நாளையும் நேரத்தையும் சொல்லுங்கள்.",
+        "நாங்கள் வந்தபோது பணம் தயாராக இல்லை. ஆன்லைனில் செலுத்த விரும்புகிறீர்களா? அல்லது பணம் எந்த நாள், எந்த நேரத்தில் தயாராக இருக்கும் என்று சொல்லுங்கள்.",
     ),
     "open_CUSTOMER_REFUSED": (
         "The parcel was not accepted at the door. Should we deliver it again, or return it to the seller?",

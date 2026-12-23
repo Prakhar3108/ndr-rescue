@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 
 from .. import metrics
 from ..agent.service import NotAllowed, NotFound
@@ -12,7 +12,7 @@ from ..brands import BrandSettings, brand_settings, save_brand_settings
 from ..db import BrandConfig, Conversation, Event, LlmCall, Message, Shipment, WriteIntent
 from ..security import check_password, desk_user, make_token
 from ..tms.client import TmsError
-from .schemas import DemoNdr, DeskWrite, Login, Outreach, TextIn
+from .schemas import DemoNdr, DeskWrite, Login, Note, Outreach, TextIn
 
 public = APIRouter(prefix="/api", tags=["login"])
 router = APIRouter(prefix="/api", tags=["ops console"], dependencies=[Depends(desk_user)])
@@ -57,11 +57,13 @@ async def shipments(request: Request, state: str = "", reason: str = "", languag
         like = f"%{q.strip()}%"
         query = query.where(or_(Shipment.awb.ilike(like), Shipment.customer_name.ilike(like)))
     per_page = min(max(per_page, 1), 100)
+    order = [Conversation.updated_at.desc().nulls_last(), Shipment.attempted_at.desc()]
+    if state == "desk":  # couriers return a parcel after two or three tries, and a call is worth most on a valuable order
+        order = [case((Shipment.attempt_no >= 2, 0), else_=1), Shipment.cod_amount.desc(), Shipment.attempted_at]
     async with request.app.state.sessions() as session:
         total = await session.scalar(query.with_only_columns(func.count(Shipment.id)))
         rows = (await session.execute(
-            query.order_by(Conversation.updated_at.desc().nulls_last(), Shipment.attempted_at.desc())
-            .offset((max(page, 1) - 1) * per_page).limit(per_page))).all()
+            query.order_by(*order).offset((max(page, 1) - 1) * per_page).limit(per_page))).all()
         return {"total": total, "page": page, "per_page": per_page, "rows": [_row(s, c) for s, c in rows]}
 
 
@@ -80,7 +82,7 @@ async def shipment(shipment_id: str, request: Request) -> dict:
             llm = (await session.scalars(select(LlmCall).where(LlmCall.conversation_id == conv.id).order_by(LlmCall.id))).all()
         return {
             **_row(ship, conv),
-            "remark": ship.courier_remark, "attempt_no": ship.attempt_no, "payment_mode": ship.payment_mode, "address": ship.address,
+            "remark": ship.courier_remark, "payment_mode": ship.payment_mode, "address": ship.address,
             "items": ship.items, "phone": ship.phone_masked, "chat_token": conv.chat_token if conv else None,
             "booked": (conv.draft or {}).get("booked") if conv else None,
             "cost_inr": round(conv.llm_cost_inr + conv.message_cost_inr, 4) if conv else 0,
@@ -120,6 +122,24 @@ async def contact(shipment_id: str, request: Request) -> dict:
 @router.post("/outreach")
 async def outreach(body: Outreach, request: Request) -> dict:
     return {"contacted": await _tms(request.app.state.jobs.contact_next(body.limit, manual=True))}
+
+
+@router.post("/shipments/{shipment_id}/notes")
+async def add_note(shipment_id: str, body: Note, request: Request, who: str = Depends(desk_user)) -> dict:
+    """For colleagues only: the customer never sees it."""
+    async with request.app.state.sessions() as session:
+        ship = await session.get(Shipment, shipment_id)
+        if ship is None:
+            raise HTTPException(404, "No such shipment")
+        session.add(Event(shipment_id=ship.id, conversation_id=ship.conversation_id, kind="NOTE", actor=who,
+                          detail={"text": body.text}, created_at=request.app.state.clock.now()))
+        await session.commit()
+    return {"ok": True}
+
+
+@router.get("/conversations/{conversation_id}/quick-replies")
+async def quick_replies(conversation_id: str, request: Request) -> list[dict]:
+    return await request.app.state.agent.quick_replies(conversation_id)
 
 
 # Takeover
@@ -195,7 +215,7 @@ async def demo_ndr(body: DemoNdr, request: Request) -> dict:
 def _row(s: Shipment, c: Conversation | None) -> dict:
     return {
         "id": s.id, "awb": s.awb, "brand": s.brand, "reason": s.reason_code, "customer": s.customer_name, "city": (s.address or {}).get("city"),
-        "cod_amount": s.cod_amount, "attempted_at": s.attempted_at.isoformat(), "conversation_id": c.id if c else None,
+        "cod_amount": s.cod_amount, "attempt_no": s.attempt_no, "attempted_at": s.attempted_at.isoformat(), "conversation_id": c.id if c else None,
         "status": c.status if c else ("new" if s.ndr_open else "closed"), "outcome": c.outcome if c else None, "stage": c.stage if c else None,
         "language": c.language if c else s.preferred_language, "desk_reason": c.desk_reason if c else None, "assigned_to": c.assigned_to if c else None,
         "source": c.source if c else "pilot", "updated_at": (c.updated_at if c else s.created_at).isoformat(),

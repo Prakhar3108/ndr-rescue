@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from weakref import WeakValueDictionary
 
 from sqlalchemy import select
@@ -15,17 +15,22 @@ from ..clock import Clock, date_problem
 from ..db import Conversation, Event, Message, OptOut, Shipment, WriteIntent
 from ..nlu.address import city_for
 from ..nlu.language import opening_language
+from ..nlu.text import storable
 from ..pii import hash_phone, mask_phone
 from ..security import Vault
 from ..tms.client import TmsClient, TmsClients, TmsError, tenant_of
 from ..writeback import Ledger, WriteResult
 from .graph import build_graph
-from .policy import OPENING_STAGE, Decision, Facts, Say, _next, after_writes, opening_draft
+from .policy import NO_REPLY, OPENING_STAGE, Decision, Facts, Say, _next, _when, after_writes, opening_draft
 from .speak import promise_in, speak
 
 log = logging.getLogger("agent")
-NO_REPLY = "No reply after one reminder"
 OPEN_STATUSES = ("waiting", "desk", "human")
+FINISHED_STAGES = ("booked", "closed")
+QUICK_REPLIES = (  # what the desk agent sees -> the template that is sent
+    ("Ask for day and time", "ask_when"), ("Ask for the address", "ask_address"), ("Ask for a landmark", "ask_landmark"),
+    ("Deliver or return?", "ask_choice"), ("Say sorry", "apology"), ("Say what the order is", "info_order"), ("Say who we are", "info_who"),
+)
 
 
 class NotFound(Exception):
@@ -79,7 +84,7 @@ class TurnContext:
         conv.stage, conv.draft, conv.status = d.stage, d.draft, d.status
         conv.outcome, conv.desk_reason = d.outcome, d.desk_reason
         conv.updated_at = now
-        if d.status in ("done", "opted_out"):
+        if d.status in ("done", "opted_out") or d.stage in FINISHED_STAGES:
             conv.resolved_at = conv.resolved_at or now
         else:
             conv.resolved_at = None
@@ -148,8 +153,6 @@ class AgentService:
         return conv, ctx.said
 
     def _opening_text(self, ctx: TurnContext, booked: dict | None) -> str:
-        from .policy import _when
-
         lang, order = ctx.conversation.language, _order_facts(ctx.shipment)
         reason = ctx.shipment.reason_code if ctx.shipment.reason_code in OPENING_STAGE else "CUSTOMER_NOT_REACHABLE"
         body = Say("open_ALREADY_BOOKED", _when(booked)) if booked else Say(f"open_{reason}")
@@ -166,7 +169,7 @@ class AgentService:
             conv = await session.get(Conversation, conversation_id)
             if conv is None:
                 raise NotFound("No such conversation")
-            text = text.strip()[:2000]
+            text = storable(text)[:2000]
             now = self.clock.now()
             session.add(Message(conversation_id=conv.id, sender="customer", text=text, client_id=client_id, created_at=now))
             conv.last_customer_at = conv.updated_at = now
@@ -177,7 +180,16 @@ class AgentService:
             ship = await session.get(Shipment, conv.shipment_id)
             ctx = await self._context(session, conv, ship)
             ctx.event("CUSTOMER_REPLIED", {}, actor="customer")
-            await self.graph.ainvoke({"ctx": ctx, "text": text})
+            try:
+                await self.graph.ainvoke({"ctx": ctx, "text": text})
+            except Exception:  # whatever went wrong, the customer must not be left hanging
+                log.exception("turn failed")
+                await session.rollback()
+                await session.refresh(conv)
+                await session.refresh(ship)
+                ctx.said.clear()
+                if conv.status in ("waiting", "done"):
+                    ctx.apply(Decision([Say("desk")], [], conv.stage, dict(conv.draft), "desk", conv.outcome, "Something went wrong on our side"))
             if conv.status == "opted_out":
                 await self._remember_opt_out(session, conv, ship)
             await session.commit()
@@ -197,10 +209,13 @@ class AgentService:
                     Conversation.status == "waiting", Conversation.last_agent_at <= max(reminder_due, handoff_due)))).all()
         reminded = handed = 0
         for conv_id, was_reminded in rows:
-            if was_reminded:
-                handed += await self._quiet_step(conv_id, handoff_due, self._hand_over)
-            else:
-                reminded += await self._quiet_step(conv_id, reminder_due, self._remind)
+            try:
+                if was_reminded:
+                    handed += await self._quiet_step(conv_id, handoff_due, self._hand_over)
+                else:
+                    reminded += await self._quiet_step(conv_id, reminder_due, self._remind)
+            except Exception:  # one bad conversation must not hold up the rest
+                log.exception("reminder failed conversation=%s", conv_id)
         return reminded, handed
 
     async def _quiet_step(self, conv_id: str, due: datetime, step) -> int:
@@ -219,16 +234,19 @@ class AgentService:
             return False
         conv = ctx.conversation
         question = _next(dict(conv.draft), ctx.facts(), [], ask=conv.stage if conv.stage in ("choice", "payment") else None)
+        if question.status != "waiting":  # the desk must decide this one
+            return self._hand_over(ctx, question.desk_reason or NO_REPLY)
+        conv.stage, conv.draft = question.stage, question.draft  # wait for the answer to what we now ask
         ctx.say([Say("reminder"), *question.say])
         conv.reminded_at, conv.updated_at = self.clock.now(), self.clock.now()
         conv.message_cost_inr += self.settings.whatsapp_template_inr
         ctx.event("REMINDER_SENT")
         return True
 
-    def _hand_over(self, ctx: TurnContext) -> bool:
+    def _hand_over(self, ctx: TurnContext, reason: str = NO_REPLY) -> bool:
         conv = ctx.conversation
-        conv.status, conv.desk_reason, conv.updated_at = "desk", NO_REPLY, self.clock.now()
-        ctx.event("HANDED_TO_DESK", {"reason": NO_REPLY})
+        conv.status, conv.desk_reason, conv.updated_at = "desk", reason, self.clock.now()
+        ctx.event("HANDED_TO_DESK", {"reason": reason})
         return True
 
     async def settle_pending(self) -> int:
@@ -239,29 +257,35 @@ class AgentService:
                 .order_by(WriteIntent.created_at).limit(20))).all()
         settled = 0
         for intent_id, conv_id in rows:
-            lock = self.lock(conv_id)
-            async with lock, self.sessions() as session:
-                intent = await session.get(WriteIntent, intent_id)
-                conv = await session.get(Conversation, conv_id)
-                ship = await session.get(Shipment, intent.shipment_id)
-                if intent.status != "pending":
-                    continue
-                ctx = await self._context(session, conv, ship)
-                result = await self.ledger.settle(session, ctx.client, ship, intent)
-                if result.status == "pending":
-                    continue
-                settled += 1
-                if conv.status != "opted_out" and intent.action != "opt_out":
-                    draft = dict(conv.draft)
-                    if intent.action == "reattempt":
-                        draft.update(day=intent.payload["date"], slot=intent.payload["slot"])
-                    before = Decision([], [], conv.stage, draft, "waiting", conv.outcome)
-                    human = conv.status == "human"
-                    ctx.apply(after_writes(before, [result], ctx.facts()))
-                    if human:
-                        conv.status = "human"
-                await session.commit()
+            try:
+                settled += await self._settle_one(intent_id, conv_id)
+            except Exception:  # one bad write must not hold up the rest
+                log.exception("settling failed intent=%s", intent_id)
         return settled
+
+    async def _settle_one(self, intent_id: str, conv_id: str) -> int:
+        lock = self.lock(conv_id)
+        async with lock, self.sessions() as session:
+            intent = await session.get(WriteIntent, intent_id)
+            conv = await session.get(Conversation, conv_id)
+            ship = await session.get(Shipment, intent.shipment_id)
+            if intent.status != "pending":
+                return 0
+            ctx = await self._context(session, conv, ship)
+            result = await self.ledger.settle(session, ctx.client, ship, intent)
+            if result.status == "pending":
+                return 0
+            if conv.status != "opted_out" and intent.action != "opt_out":
+                draft = dict(conv.draft)
+                if intent.action == "reattempt":
+                    draft.update(day=intent.payload["date"], slot=intent.payload["slot"])
+                draft.setdefault("done", [])
+                after = after_writes(Decision([], [], conv.stage, draft, "waiting", conv.outcome), [result], ctx.facts())
+                if conv.status == "human":
+                    after.status = "human"
+                ctx.apply(after)
+            await session.commit()
+            return 1
 
     # Desk actions
 
@@ -270,7 +294,7 @@ class AgentService:
             conv = ctx.conversation
             if conv.status == "opted_out":
                 raise NotAllowed("This customer said STOP. Nobody may message them again.")
-            conv.status, conv.assigned_to = "human", who
+            conv.status, conv.assigned_to, conv.updated_at = "human", who, self.clock.now()
             ctx.event("TAKEN_OVER", {}, actor=who)
 
     async def release(self, conversation_id: str, who: str) -> None:
@@ -278,17 +302,29 @@ class AgentService:
             conv = ctx.conversation
             if conv.status != "human":
                 raise NotAllowed("This conversation is not taken over.")
-            conv.status = "done" if conv.outcome in ("rescheduled", "rto") else "waiting"
-            conv.assigned_to, conv.desk_reason, conv.last_agent_at = None, None, self.clock.now()
+            now = self.clock.now()
+            conv.status = "done" if conv.stage in FINISHED_STAGES else "waiting"
+            if conv.status == "done":
+                conv.resolved_at = conv.resolved_at or now
+            conv.assigned_to, conv.desk_reason, conv.last_agent_at, conv.updated_at = None, None, now, now
             ctx.event("RELEASED", {}, actor=who)
 
     async def human_message(self, conversation_id: str, who: str, text: str) -> None:
         async with self._desk_turn(conversation_id) as ctx:
             if ctx.conversation.status != "human":
                 raise NotAllowed("Take over the conversation before writing.")
+            text = storable(text)[:2000]
             if word := promise_in(text):
                 raise NotAllowed(f"This reads like a promise (“{word}”). Brands bill us for refunds, discounts and free delivery, so it was not sent.")
-            ctx.send(text.strip()[:2000], sender="human", author=who)
+            ctx.send(text, sender="human", author=who)
+            ctx.conversation.updated_at = self.clock.now()
+
+    async def quick_replies(self, conversation_id: str) -> list[dict]:
+        """Approved sentences in the customer's language, for a desk agent who may not write it."""
+        async with self._desk_turn(conversation_id) as ctx:
+            lang, order = ctx.conversation.language, _order_facts(ctx.shipment)
+            days = [d for i in range(4) if date_problem(d := self.clock.ist().date() + timedelta(days=i), None, self.clock.ist()) is None]
+            return [{"label": label, "text": speak([Say(key, {"days": days} if key == "ask_when" else {})], lang, order)} for label, key in QUICK_REPLIES]
 
     async def desk_write(self, conversation_id: str, who: str, action: str, payload: dict) -> WriteResult:
         """A person books, corrects or returns. Same ledger, same checks, and the customer is told."""
@@ -298,8 +334,6 @@ class AgentService:
             if conv.status == "opted_out":
                 raise NotAllowed("This customer said STOP. The TMS does not accept changes for them.")
             if action == "reattempt":
-                from datetime import date
-
                 day = date.fromisoformat(payload["date"])
                 if problem := date_problem(day, payload["slot"], self.clock.ist()):
                     raise NotAllowed({"sunday": "No deliveries on Sunday.", "too_far": "Only today to 3 days ahead.",
@@ -355,14 +389,18 @@ class AgentService:
     # Shared helpers
 
     async def upsert_shipment(self, session: AsyncSession, tenant: str, ndr: dict, state: dict | None = None) -> Shipment:
-        ship = await session.scalar(select(Shipment).where(Shipment.tenant == tenant, Shipment.awb == ndr["awb"]))
+        ship: Shipment | None = await session.scalar(select(Shipment).where(Shipment.tenant == tenant, Shipment.awb == ndr["awb"]))
         now = self.clock.now()
         attempted = _parse_time(ndr.get("attempted_at"), now)
-        is_new = ship is None
-        if is_new:
+        if ship is None:
             ship = Shipment(tenant=tenant, awb=ndr["awb"], ndr_id="", created_at=now)
             session.add(ship)
         if ship.ndr_id != ndr["ndr_id"]:  # a first or a further failed attempt
+            if ship.conversation_id:  # the delivery we booked failed too: start afresh
+                old = await session.get(Conversation, ship.conversation_id)
+                if old and old.status in OPEN_STATUSES:
+                    old.status, old.outcome, old.resolved_at = "done", old.outcome or "replaced", now
+                ship.conversation_id = None
             customer = ndr.get("customer") or {}
             ship.ndr_id, ship.brand, ship.reason_code = ndr["ndr_id"], ndr["brand"], ndr["reason_code"]
             ship.courier_remark, ship.attempt_no, ship.attempted_at = ndr.get("courier_remark") or "", ndr.get("attempt_no") or 1, attempted

@@ -10,14 +10,24 @@
 | Hard cases (written by us) | 116 | 104 ¹ | **116** |
 | Held-out set 1 | 59 | **49 (83%)** | 59 |
 | Held-out set 2 | 50 | **41 (82%)** | 50 |
-| Hard + held-out 1, with 40% of TMS requests failing | 175 | | **175** |
+| Held-out set 3 | 48 | **41 (85%)** | 48 |
 
 ¹ 17 of the sample failures and some of the hard ones were a bug in the evaluator: it searched the customer's words for promises too.
+
+## Right every time, not on average
+
+τ-bench, the best-known benchmark for service agents, reports *pass^k*: did the agent pass the same task on **every** one of k tries? We do the same, with a different pattern of TMS failures on each try (40% of requests fail, about half of those after the write was applied).
+
+| Test | Result |
+|---|---|
+| Hard and held-out sets, 4 tries each (`--repeat 4`) | 273 of 273 passed all 4 |
+| All 573 conversations with careless typing (`--typos`: a mistake in about 1 in 6 longer Roman-letter words, addresses and STOP left alone) | 559 (97.6%) |
+| Random conversations made to break things: 5,000+ messages, SQLite and PostgreSQL | No crash, no double write, no past slot, no message after STOP |
 
 ## How to read this
 
 - **100% on the samples means little.** The 300 contain only 136 different dialogues made from templates.
-- **The honest number is 82 to 83%**: how the rules did on wording they had never seen. After each first run we fixed the causes, so those sets now guard against regressions and no longer measure anything new.
+- **The honest number is 82 to 85%**: how the rules did on wording they had never seen. After each first run we fixed the causes, so those sets now guard against regressions and no longer measure anything new.
 - Most first-run misses were harmless: the agent asked again. Two were not. "2nd half" was read as the 2nd of the month, and "I don't want to receive any more messages" was not recognised as STOP. The second one led to a deliberately wide net for opt-outs.
 - **The LLM is not in these numbers.** It is built and its request is tested against a mocked endpoint, but no live key was used. It is meant for exactly the wording the rules miss.
 

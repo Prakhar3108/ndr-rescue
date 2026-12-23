@@ -30,7 +30,9 @@ function Editor({ brand }: { brand: Brand }) {
     mutationFn: () => { const { brand: name, ...body } = b; return api(`/brands/${encodeURIComponent(name)}`, body, "PUT"); },
     onSuccess: () => client.invalidateQueries({ queryKey: ["brands"] }),
   });
-  const toggle = (key: "allowed_actions" | "languages", v: string) => setB({ ...b, [key]: b[key].includes(v) ? b[key].filter((x) => x !== v) : [...b[key], v] });
+  // Keep the order the server uses, or a setting switched off and on again looks unsaved
+  const toggle = (key: "allowed_actions" | "languages", v: string) =>
+    setB({ ...b, [key]: (key === "languages" ? Object.keys(LANGUAGE) : ACTIONS).filter((x) => b[key].includes(x) !== (x === v)) });
   const hours = Array.from({ length: 25 }, (_, h) => h);
   return (
     <details className="card">

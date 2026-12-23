@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, type Brand, type Metrics, type Row } from "../api";
 import { Problem, State } from "../components/State";
 import { Workspace } from "../components/Workspace";
-import { LANGUAGE, REASON, ago } from "../labels";
+import { LANGUAGE, REASON, ago, rupees } from "../labels";
 
 const TABS: { id: string; label: string; count?: (m: Metrics) => number }[] = [
   { id: "", label: "All" },
@@ -59,6 +59,7 @@ export function Desk() {
             <Pick label="Any source" value={filters.source} options={{ pilot: "Pilot", demo: "Tried by hand", eval: "Automated tests" }} onChange={(source) => set({ source })} />
           </div>
         </div>
+        {state === "desk" && <p className="border-b border-line px-3 py-1.5 text-[13px] text-muted">Repeat failures first, then the highest value.</p>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {list.error && !list.data ? <Problem error={list.error} retry={() => list.refetch()} /> : null}
           {list.isPending && <p className="p-6 text-center text-muted">Loading shipments…</p>}
@@ -75,6 +76,7 @@ export function Desk() {
                     <span className="shrink-0 text-[13px] text-muted">{ago(r.updated_at)}</span>
                   </span>
                   <span className="block truncate text-[13px] text-muted">{r.brand} · {REASON[r.reason] ?? r.reason} · {LANGUAGE[r.language ?? ""] ?? "Language not known"}</span>
+                  {state === "desk" && <span className="block text-[13px]">{rupees(r.cod_amount)}{r.attempt_no >= 2 && <span className="font-medium text-bad"> · Failed {r.attempt_no} times</span>}</span>}
                   <span className="mt-0.5 block truncate text-[13px]"><State row={r} />{r.desk_reason && <span className="text-muted"> · {r.desk_reason}</span>}</span>
                 </button>
               </li>

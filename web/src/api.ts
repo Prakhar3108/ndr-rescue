@@ -1,12 +1,12 @@
 export interface Row {
-  id: string; awb: string; brand: string; reason: string; customer: string; city: string | null; cod_amount: number;
+  id: string; awb: string; brand: string; reason: string; customer: string; city: string | null; cod_amount: number; attempt_no: number;
   attempted_at: string; conversation_id: string | null; status: string; outcome: string | null; stage: string | null;
   language: string | null; desk_reason: string | null; assigned_to: string | null; source: string; updated_at: string;
 }
 export interface Slot { date: string; slot: string }
 export interface Address { line1?: string; landmark?: string | null; city?: string; pincode?: string }
 export interface Detail extends Row {
-  remark: string; attempt_no: number; payment_mode: string; address: Address; items: { name: string; qty: number }[]; phone: string;
+  remark: string; payment_mode: string; address: Address; items: { name: string; qty: number }[]; phone: string;
   chat_token: string | null; booked: Slot | null; cost_inr: number;
   messages: { id: number; sender: "customer" | "agent" | "human"; author: string | null; text: string; at: string }[];
   timeline: { id: number; kind: string; detail: Record<string, unknown>; actor: string; at: string }[];
@@ -22,12 +22,13 @@ export interface Metrics {
   fixed_waiting_for_slot: number; median_minutes_to_resolve: number | null; needs_desk: number; with_person: number; waiting: number;
   outcomes: Record<string, number>; languages: Record<string, number>;
   by_reason: Record<string, { contacted: number; rescued: number; returned: number; desk: number }>;
+  return_reasons: Record<string, number>; claimed_no_visit: number; claimed_no_visit_by_city: Record<string, number>;
   cost_inr: number; cost_per_rescue_inr: number | null; reminders: number; llm_messages: number;
   writes_confirmed: number; writes_retried: number; writes_pending: number;
 }
 export interface Brand { brand: string; tone: string; allowed_actions: string[]; languages: string[]; contact_from_hour: number; contact_until_hour: number }
 export interface EvalSet { total: number; passed: number; accuracy_pct: number; breakdown: Record<string, { total: number; passed: number }> }
-export interface EvalReport { llm?: string; samples?: EvalSet; hard?: EvalSet; heldout?: EvalSet; heldout2?: EvalSet }
+export interface EvalReport { llm?: string; samples?: EvalSet; hard?: EvalSet; heldout?: EvalSet; heldout2?: EvalSet; heldout3?: EvalSet }
 export interface ChatView { brand: string; opted_out: boolean; messages: { id: number; from: "me" | "them"; human: boolean; text: string; at: string }[] }
 
 const TOKEN = "ndr-token", NAME = "ndr-name";

@@ -8,7 +8,7 @@ from . import lexicon as lx
 from .address import PLACE_WORD, AddressParts, parse_address
 from .dates import find_when
 from .language import detect_language
-from .text import norm, token_list
+from .text import mend, norm, token_list
 
 QUESTIONS = ("order", "amount", "who", "status")
 
@@ -29,6 +29,8 @@ class Frame:
     wants_human: bool = False
     dispute: bool = False
     complaint: bool = False
+    no_visit: bool = False  # says the courier never came or called
+    return_why: str | None = None
     off_topic: bool = False
     thanks: bool = False
     question: str | None = None  # order | amount | who | status
@@ -86,7 +88,7 @@ class Frame:
 def understand(text: str, today: date, expecting: str | None = None, language: str | None = None) -> Frame:
     """`expecting` names the address field the agent just asked for, if any."""
     f = Frame(language=detect_language(text, language))
-    whole = norm(text)
+    whole = mend(norm(text))
     f.opt_out = is_opt_out(whole)
     f.gave_phone = bool(re.search(r"(?<!\d)(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)", whole))
 
@@ -94,7 +96,7 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     f.address = AddressParts(talk=whole) if f.no_landmark else parse_address(text, expecting)
     if expecting and f.address and _is_conversation(whole):
         f.address = AddressParts(talk=whole)
-    t = f.address.talk if f.address else whole  # "Morning Star Apartments" must not become a slot
+    t = mend(f.address.talk) if f.address else whole  # "Morning Star Apartments" must not become a slot
 
     seen: list[tuple[int, int]] = []
 
@@ -109,7 +111,8 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     f.asks_concession = says(lx.CONCESSION)
     f.wants_human = says(lx.HUMAN)
     f.dispute = says(lx.DISPUTE)
-    f.complaint = says(lx.COMPLAINT)
+    f.no_visit = says(lx.NO_VISIT)
+    f.complaint = f.no_visit or says(lx.TOO_LATE)
     f.thanks = says(lx.THANKS)
     says(lx.EXCUSE)
     says(lx.NO_CASH)
@@ -121,6 +124,7 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     f.not_ordered = says(lx.NOT_ORDERED) and not family
     f.wants_return = (says(lx.RETURN, lx.KEEP.sub(" ", wishes)) or f.not_ordered) and not family
     says(lx.RETURN)
+    f.return_why = next((why for why, pattern in lx.RETURN_WHY if says(pattern)), None)
     f.cash_ready = says(lx.CASH_READY)
     not_prepaid = says(lx.NOT_PREPAID)
     f.wants_prepaid = says(lx.PREPAID) and not not_prepaid
@@ -161,7 +165,7 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     return f
 
 
-_CONVERSATION = (lx.RETURN, lx.NOT_ORDERED, lx.HUMAN, lx.ABUSE, lx.CONCESSION, lx.DISPUTE, lx.PREPAID, lx.COMPLAINT,
+_CONVERSATION = (lx.RETURN, lx.NOT_ORDERED, lx.HUMAN, lx.ABUSE, lx.CONCESSION, lx.DISPUTE, lx.PREPAID, lx.NO_VISIT,
                  lx.ASK_ORDER, lx.ASK_AMOUNT, lx.ASK_WHO, lx.ASK_STATUS, lx.OFF_TOPIC, lx.THANKS, lx.ANYTIME)
 
 
@@ -185,7 +189,7 @@ def _ruling_out_a_day(text: str, when_spans: list[tuple[int, int]]) -> str:
 
 def is_opt_out(text: str) -> bool:
     """STOP in any form. A bare "stop" counts; "stop wasting my time" is anger, not an opt-out."""
-    text = norm(text)
+    text = mend(norm(text))
     without = lx.NOT_A_STOP.sub(" ", text)
     if lx.OPT_OUT.search(without) or _no_more_messages(without):
         return True

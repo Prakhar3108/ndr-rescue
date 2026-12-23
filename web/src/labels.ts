@@ -28,6 +28,7 @@ const EVENT: Record<string, string> = {
   LLM_SKIPPED: "Kept from the AI provider", WRITE_REQUESTED: "Writing to the TMS", WRITE_RETRIED: "TMS failed, retried safely", WRITE_CONFIRMED: "TMS confirmed",
   WRITE_REJECTED: "TMS refused", WRITE_PENDING: "TMS did not answer, still trying", OUTCOME: "Outcome", REMINDER_SENT: "Reminder sent",
   HANDED_TO_DESK: "Handed to the desk", TAKEN_OVER: "Taken over", RELEASED: "Given back to the assistant", OPTED_OUT: "Customer said STOP",
+  NOTE: "Note", CLAIMED_NO_VISIT: "Customer says nobody came",
 };
 export const eventTitle = (kind: string) => EVENT[kind] ?? kind;
 
@@ -43,6 +44,7 @@ export function eventDetail(kind: string, d: Record<string, unknown>): string {
     case "WRITE_REJECTED": return `${ACTION[s("action")]}: ${s("code")}`;
     case "WRITE_PENDING": return ACTION[s("action")] ?? "";
     case "UNDERSTOOD": return Object.entries(d).filter(([k, v]) => v && k !== "next").map(([k, v]) => (v === true ? k.replaceAll("_", " ") : Array.isArray(v) ? `gave ${v.join(", ")}` : String(v))).join(" · ") || "Nothing usable";
+    case "NOTE": return s("text");
     default: return s("reason") || s("why");
   }
 }

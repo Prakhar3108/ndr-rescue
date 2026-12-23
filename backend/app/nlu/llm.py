@@ -1,7 +1,7 @@
 """Optional second reader for messages the rules are unsure about.
 
-The model only labels a masked message. It has no tools, writes no reply, and a wrong label can do
-little harm because every outcome is read back to the customer before anything is written.
+The model only labels a masked message. It has no tools and writes no reply. Every outcome is read back
+to the customer before it is written, and the model cannot turn a "no" that the rules saw into a "yes".
 """
 
 import logging
@@ -116,8 +116,8 @@ def merge(rules: Frame, reading: Reading, today: date) -> Frame:
         language=reading.language,
         opt_out=rules.opt_out or "stop_messages" in has,
         abusive=rules.abusive or "abusive" in has,
-        yes="yes" in has,
-        no="no" in has and "yes" not in has,
+        yes="yes" in has and not rules.no,  # if they disagree it is neither, and we ask again
+        no="no" in has and "yes" not in has and not rules.yes,
         wants_delivery="deliver_again" in has,
         wants_return="return_parcel" in has or "did_not_order" in has,
         not_ordered="did_not_order" in has,
@@ -126,7 +126,8 @@ def merge(rules: Frame, reading: Reading, today: date) -> Frame:
         asks_concession=rules.asks_concession or "wants_discount_or_refund" in has,
         wants_human=rules.wants_human or "wants_human" in has,
         dispute="already_received_or_paid" in has,
-        complaint="nobody_came" in has,
+        complaint="nobody_came" in has or rules.complaint,
+        no_visit="nobody_came" in has,
         off_topic="off_topic" in has,
         thanks="thanks" in has,
         question=next((q for k, q in questions.items() if k in has), None),

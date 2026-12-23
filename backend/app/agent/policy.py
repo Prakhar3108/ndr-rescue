@@ -22,6 +22,7 @@ OPENING_STAGE = {
     "COD_NOT_READY": "payment", "CUSTOMER_REFUSED": "choice",
 }
 NOTE = "Confirmed by customer on chat"
+NO_REPLY = "No reply after one reminder"
 
 
 @dataclass
@@ -71,7 +72,7 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
         return _desk(d, stage, outcome, "Customer asked for a person")
     if f.dispute and not f.has_when:
         return _desk(d, stage, outcome, "Customer says it is already delivered, paid, or damaged")
-    if f.abusive and not f.actionable and not (f.yes or f.no or f.asks_concession):
+    if f.abusive and not f.actionable and not (f.yes or f.no or f.asks_concession or f.question):
         if stage == "closed":
             return Decision(stage=stage, draft=d, status="done", outcome=outcome)  # already closed: stay silent
         return Decision([Say("close_politely")], [], "closed", d, "done", outcome or "closed_politely")
@@ -94,15 +95,17 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
         if (f.wants_delivery or f.has_when or f.address or f.wants_prepaid or f.cash_ready) and not f.wants_return:
             d["rto"] = False
         elif f.yes or f.wants_return:
-            return Decision(lead, [("rto", {"reason": d.get("rto_reason") or "Customer does not want the order"})], stage, d, outcome=outcome)
+            if f.return_why or f.not_ordered:
+                d["rto_reason"] = _return_reason(f)
+            return Decision(lead, [("rto", {"reason": d.get("rto_reason") or "Customer does not want it"})], stage, d, outcome=outcome)
         elif f.no:
             d["rto"] = False
-            return _next(d, facts, lead, ask="choice", outcome=outcome)
+            return _keep_booking(d, lead, outcome) if d.get("booked") else _next(d, facts, lead, ask="choice", outcome=outcome)
         else:
             return _not_understood(d, f, facts, lead, stage, outcome)
 
     if f.wants_return:
-        d.update(rto=True, rto_reason="Customer says not ordered" if f.not_ordered else "Customer does not want the order", misses=0)
+        d.update(rto=True, rto_reason=_return_reason(f), misses=0)
         return _next(d, facts, lead, outcome=outcome)
 
     planned = _plan(d)
@@ -111,12 +114,19 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
 
     agrees = f.yes or (f.thanks and not (f.no or f.question or f.asks_concession)) or _restated(d, f)  # "great, thanks" is a yes
     if stage == "confirm" and planned and not changed and not pin_trouble and agrees:
+        if any(a == "reattempt" for a, _ in planned) and date_problem(date.fromisoformat(d["day"]), d["slot"], facts.now):
+            return _next(d, facts, lead, outcome=outcome)  # the "yes" came too late for that slot: offer another
         return Decision(lead, planned, stage, d, outcome=outcome)
     if pin_trouble:
         d["bad_pins"] = d.get("bad_pins", 0) + 1
         if d["bad_pins"] >= MAX_MISSES:
             return _desk(d, stage, outcome, "Could not get a pincode we deliver to")
         return Decision(lead + [pin_trouble], [], "pincode", d, outcome=outcome)
+    if f.wants_prepaid and "prepaid" in d["done"] and not (changed or f.has_when):  # "send the link again"
+        lead.append(Say("done_prepaid", {"link": d["pay_link"]}) if d.get("pay_link") else Say("desk"))
+        if not d.get("pay_link"):
+            return Decision(lead, [], stage, d, "desk", outcome, "Customer needs the payment link again")
+        return _next(d, facts, lead, ask=stage, outcome=outcome)
     if changed or added:
         d["misses"] = 0
         return _next(d, facts, lead, outcome=outcome)
@@ -136,10 +146,12 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
             return _next(d, facts, lead, outcome=outcome)
         return _next(d, facts, lead, ask=None if stage in ("choice", "change") else stage, outcome=outcome)
     if f.no and stage != "landmark":
+        if d.get("booked"):
+            return _keep_booking(d, lead, outcome)
         if stage == "confirm":
             return Decision(lead + [Say("ask_change")], [], "change", d, outcome=outcome)
         if stage == "choice":
-            d.update(rto=True, rto_reason="Customer does not want the order")
+            d.update(rto=True, rto_reason="Customer does not want it")
             return _next(d, facts, lead, outcome=outcome)
         if stage == "payment":
             return _next(d, facts, lead, outcome=outcome)
@@ -172,7 +184,10 @@ def after_writes(before: Decision, results: list[WriteResult], facts: Facts) -> 
             d["addr"] = False
             say.append(Say("done_address"))
         elif r.action == "prepaid":
-            say.append(Say("done_prepaid", {"link": r.state.get("payment_link") or ""}))
+            d["pay_link"] = r.state.get("payment_link") or d.get("pay_link")
+            if not d["pay_link"]:
+                return Decision([*say, Say("desk")], [], before.stage, d, "desk", "prepaid", "Switched to online payment, but the TMS gave no link")
+            say.append(Say("done_prepaid", {"link": d["pay_link"]}))
         elif r.action == "rto":
             d["rto"] = False
             return Decision(say + [Say("done_rto")], [], "closed", d, "done", "rto")
@@ -224,6 +239,8 @@ def _next(d: dict, facts: Facts, say: list[Say], ask: str | None = None, outcome
         if d.get("slot") and not d.get("day"):
             return out("day", Say("ask_day", {"slot": d["slot"], "days": _bookable_days(facts.now, d["slot"])}))
         return out("confirm", Say("confirm", _readback(d)))
+    if d.get("booked"):  # nothing left to agree
+        return Decision([*say, Say("already_booked", _when(d["booked"]))], [], "booked", d, "done", outcome)
     if d.get("slot"):
         return out("day", Say("ask_day", {"slot": d["slot"], "days": _bookable_days(facts.now, d["slot"])}))
     return out("when", Say("ask_when", {"days": _bookable_days(facts.now)}))
@@ -267,6 +284,9 @@ def _merge(d: dict, f: Frame, facts: Facts, stage: str) -> tuple[bool, bool]:
     if a or (f.address_wrong and stage not in ADDRESS_STAGES):
         d["addr"] = True
         d["done"] = [x for x in d["done"] if x != "address"]
+        if f.address_wrong and not a:  # wrong, but not how: forget what we had and ask afresh
+            for k in ("line1", "landmark", "pincode", "no_landmark", "new_line1", "asked_house"):
+                d.pop(k, None)
     if f.address_fine:
         d["addr"], d["addr_ok"] = False, True
     if a.line1:
@@ -330,11 +350,13 @@ def _after_booking(d: dict, f: Frame, facts: Facts, lead: list[Say], outcome: st
     base = {"stage": "booked", "draft": d, "status": "done", "outcome": outcome}
     new_day = f.day.isoformat() if f.day else booked["date"]
     new_when = f.day_too_far or f.day_past or (new_day, f.slot or booked["slot"]) != (booked["date"], booked["slot"])
+    if f.wants_prepaid and d.get("pay_link") and not new_when:
+        return Decision([*lead, Say("done_prepaid", {"link": d["pay_link"]})], [], **base)
     if new_when or f.wants_return or f.address or f.address_wrong or f.wants_prepaid:
         if d.get("changes", 0) >= 1 or booked["date"] <= facts.now.date().isoformat():
             return _desk(d, "booked", outcome, "Customer wants to change a delivery that is already on the run sheet")
         if f.wants_return:
-            d.update(rto=True, rto_reason="Customer changed their mind after booking")
+            d.update(rto=True, rto_reason=f.return_why or "Changed their mind after booking")
             return _next(d, facts, lead, outcome=outcome)
         trouble = _pin_trouble(d, f, facts)
         _merge(d, f, facts, "booked")
@@ -346,6 +368,12 @@ def _after_booking(d: dict, f: Frame, facts: Facts, lead: list[Say], outcome: st
     if f.thanks and not f.yes:
         return Decision([Say("welcome")], [], **base)
     return Decision(lead + [Say("already_booked", _when(booked))], [], **base)
+
+
+def _keep_booking(d: dict, lead: list[Say], outcome: str | None) -> Decision:
+    """The customer dropped the change they were making: the booking stands as it was."""
+    d.update(day=d["booked"]["date"], slot=d["booked"]["slot"], rto=False)
+    return Decision([*lead, Say("already_booked", _when(d["booked"]))], [], "booked", d, "done", outcome)
 
 
 def _after_return(d: dict, f: Frame, lead: list[Say]) -> Decision:
@@ -385,6 +413,10 @@ def _desk(d: dict, stage: str, outcome: str | None, reason: str, say: list[Say] 
 
 
 # Small helpers
+
+
+def _return_reason(f: Frame) -> str:
+    return "Not ordered by the customer" if f.not_ordered else f.return_why or "Customer does not want it"
 
 
 def _answer(question: str, d: dict) -> list[Say]:

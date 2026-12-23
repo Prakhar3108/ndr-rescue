@@ -89,6 +89,13 @@ _NEG_BEHIND = words(  # Hindi and Tamil put it after; English sometimes does
 _PAST_AFTER = words(r"tha|thi|aaya|aya|gaya|aaye|kiya|bola|bheja", r"था|थी|थे|आया|गया|किया|बोला")
 _CORRECTION = words(
     r"actually|no|nope|sorry|wait|instead|rather|i mean|make (?:it|that)|change (?:it )?to|nahi+n?|nai|balki|matlab|illa+i?", r"नहीं|बल्कि|मतलब|नही", r"இல்லை|இல்ல|அல்ல")
+# A day can be a limit or an absence instead of a wish: "before Friday", "I'm back on Friday", "shukrawar tak bahar hoon"
+_EARLIER = re.compile(r"(?:before|prior to) (?:the |this )?$")
+_LATER = re.compile(r"(?<!day )(?:after) (?:the |this )?$")
+_AWAY = re.compile(r"(?:until|till|untill|upto|up to|(?:back|return\w*|home|free) (?:only )?(?:on|by|from)|(?:back|returning)) (?:the |this )?$")
+_EARLIER_BEHIND = re.compile(r"^ (?:ke|se|के|से) (?:pehle|pahle|पहले)|^\S* முன்")
+_LATER_BEHIND = re.compile(r"^ (?:ke|के) (?:baad|बाद)|^\S* (?:பிறகு|அப்புறம்)")
+_AWAY_BEHIND = re.compile(r"^ (?:tak|तक)(?![a-z])|^ ?(?:varai|வரை)")
 _POLITE_NOT = re.compile(r"(?:can't|cant|couldn't|won't|why not|why don't) (?:you|we|u)|why not|if not")
 
 
@@ -113,7 +120,7 @@ def find_when(text: str, today: date) -> When:
     if not good_days and good_slots:  # "not tomorrow morning, evening" rules out the morning, not the day
         lost = [s for s in slots if s not in good_slots]
         good_days = [d for d in days if any(0 <= s[0] - d[1] <= 6 or 0 <= d[0] - s[1] <= 6 for s in lost)]
-    kept = _last_word(text, [m for m in good_days if m[2] != PAST])
+    kept = _last_word(text, _wishes(text, [m for m in good_days if m[2] != PAST]))
     if kept:
         values = [m[2] for m in kept]
         concrete = [v for v in values if v != TOO_FAR]
@@ -130,6 +137,19 @@ def find_when(text: str, today: date) -> When:
         anchor = kept[0][0] if kept else 0
         out.slot = min(good_slots, key=lambda m: abs(m[0] - anchor))[2]
     return out
+
+
+def _wishes(text: str, days: list[tuple]) -> list[tuple]:
+    """Keep the days that are asked for. A limit only counts when no other day is named, moved to the right side of it."""
+    asked, limits = [], []
+    for start, end, value, kind in days:
+        head, tail = text[:start], text[end:]
+        shift = -1 if _EARLIER.search(head) or _EARLIER_BEHIND.search(tail) else 1 if _LATER.search(head) or _LATER_BEHIND.search(tail) else 0
+        if shift or _AWAY.search(head) or _AWAY_BEHIND.search(tail):
+            limits.append((start, end, value + timedelta(days=shift) if isinstance(value, date) else value, kind))
+        else:
+            asked.append((start, end, value, kind))
+    return asked or limits
 
 
 def _last_word(text: str, mentions: list[tuple]) -> list[tuple]:

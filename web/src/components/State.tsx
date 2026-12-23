@@ -1,4 +1,20 @@
+import { Component, type ReactNode } from "react";
 import { stateOf } from "../labels";
+
+/** A fault in one screen shows a way out instead of a blank page. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() { return { broken: true }; }
+  render() {
+    if (!this.state.broken) return this.props.children;
+    return (
+      <div role="alert" className="p-10 text-center">
+        <p>This screen stopped working. Your data is safe.</p>
+        <button className="btn mt-3" onClick={() => window.location.reload()}>Reload</button>
+      </div>
+    );
+  }
+}
 
 const TONE = { good: "text-good-text", warn: "text-[#8a5a00]", bad: "text-bad", quiet: "text-muted" };
 

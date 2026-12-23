@@ -10,6 +10,7 @@ export function Phone({ token }: { token: string }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const attempt = useRef({ text: "", id: "" });
   const box = useRef<HTMLDivElement>(null);
   const count = (chat.data?.messages.length ?? 0) + (sending ? 1 : 0);
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [count]);
@@ -20,8 +21,11 @@ export function Phone({ token }: { token: string }) {
     setSending(body);
     setText("");
     setError("");
+    // Same text again after an error is the same message: the server must be able to tell
+    if (attempt.current.text !== body) attempt.current = { text: body, id: crypto.randomUUID() };
     try {
-      await api(`/chat/${token}/messages`, { text: body, client_id: crypto.randomUUID() });
+      await api(`/chat/${token}/messages`, { text: body, client_id: attempt.current.id });
+      attempt.current = { text: "", id: "" };
       await client.invalidateQueries({ queryKey: ["chat", token] });
     } catch (e) {
       setError((e as Error).message);

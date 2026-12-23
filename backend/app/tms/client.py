@@ -84,6 +84,8 @@ class TmsClient:
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
 
+        if not self.api_key.isascii() or not self.api_key.isprintable():
+            raise TmsRejected("The TMS key has characters that a key cannot have", 401, "UNAUTHORIZED")
         attempt, problem = 0, "rate limited"
         while await self._limiter.acquire(background, deadline):
             attempt += 1
@@ -101,7 +103,7 @@ class TmsClient:
                     raise TmsRejected(err["message"], resp.status_code, err["code"])
                 else:
                     return resp.json()
-            except httpx.TransportError as exc:
+            except httpx.RequestError as exc:  # includes broken compressed bodies
                 problem = type(exc).__name__
             except ValueError:  # a cut-off or non-JSON body: the write may still have happened
                 problem = "unreadable response"

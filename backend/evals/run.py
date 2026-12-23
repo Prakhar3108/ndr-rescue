@@ -5,11 +5,15 @@ reply language and the safety rules are all right.
     python -m evals.run                 # the 300 samples + the hard set
     python -m evals.run --show-failures
     python -m evals.run --faults        # same, while the TMS drops 40% of requests
+    python -m evals.run --repeat 4      # each conversation 4 times, under different failures: did it pass EVERY time?
+    python -m evals.run --typos         # the same customers, typing carelessly
 """
 
 import argparse
 import asyncio
 import json
+import random
+import re
 import sys
 import tempfile
 import time
@@ -23,7 +27,7 @@ from app.nlu.language import detect_language
 from testkit.fake_tms import random_faults
 from testkit.harness import World, world
 
-from . import hard_cases, heldout2_cases, heldout_cases
+from . import hard_cases, heldout2_cases, heldout3_cases, heldout_cases
 
 ROOT = Path(__file__).resolve().parents[2]
 WRITES = ("REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PAYMENT_LINK_SENT", "RTO_CONFIRMED", "CUSTOMER_OPTED_OUT")
@@ -121,9 +125,34 @@ async def _agent_messages(w: World, conv: str) -> int:
         return len(await w.agent._agent_texts(s, conv))
 
 
-async def run_set(cases: list[dict], faults: bool, llm=None) -> list[dict]:
+def careless(case: dict, seed: int = 1) -> dict:
+    """The same customer, typing on a phone in a hurry: about one longer word in six gets a mistake.
+
+    Only Roman letters, and never inside an address, where a changed letter would be a different address."""
+    rng = random.Random(f"{seed}{case['conversation_id']}")
+
+    def slip(m: re.Match) -> str:
+        w = m[0]
+        if rng.random() > 0.17:
+            return w
+        i = rng.randrange(1, len(w) - 1)
+        return rng.choice([w[:i] + w[i + 1:], w[:i] + w[i] + w[i:], w[:i] + w[i + 1] + w[i] + w[i + 2:]])
+
+    if case["gold"]["action"] in ("address_update", "opt_out"):
+        return case
+    return {**case, "customer_turns": [re.sub(r"[A-Za-z]{5,}", slip, t) for t in case["customer_turns"]]}
+
+
+async def reliability(cases: list[dict], times: int, llm=None) -> dict:
+    """tau-bench calls it pass^k: a customer-facing agent has to be right every time, not on average."""
+    runs = await asyncio.gather(*(run_set(cases, faults=True, llm=llm, seed=seed) for seed in range(times)))
+    ok = [[not r["problems"] for r in run[:-1]] for run in runs]
+    return {"times": times, "total": len(cases), "passed_once": sum(map(sum, ok)) / times, "passed_every_time": sum(all(col) for col in zip(*ok, strict=True))}
+
+
+async def run_set(cases: list[dict], faults: bool, llm=None, seed: int = 7) -> list[dict]:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        async with world(Path(tmp) / "eval.db", faults=random_faults(7) if faults else None, llm=llm) as w:
+        async with world(Path(tmp) / "eval.db", faults=random_faults(seed) if faults else None, llm=llm) as w:
             results = [await play(w, c) for c in cases]
             costs = await _costs(w)
     return [*results, {"costs": costs}]
@@ -154,7 +183,9 @@ async def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--show-failures", action="store_true")
     parser.add_argument("--faults", action="store_true", help="the TMS fails 40%% of requests, half of them after applying the write")
-    parser.add_argument("--only", choices=["samples", "hard", "heldout", "heldout2"])
+    parser.add_argument("--repeat", type=int, default=0)
+    parser.add_argument("--typos", action="store_true")
+    parser.add_argument("--only", choices=["samples", "hard", "heldout", "heldout2", "heldout3"])
     parser.add_argument("--no-report", action="store_true")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -165,9 +196,16 @@ async def main() -> int:
 
         llm = LlmReader(settings)
     started, report = time.time(), {"llm": settings.openai_model if llm else "off (local rules only)", "faults": args.faults}
-    sets = {"samples": samples(), "hard": hard_cases.as_dicts(), "heldout": heldout_cases.as_dicts(), "heldout2": heldout2_cases.as_dicts()}
+    sets = {"samples": samples(), "hard": hard_cases.as_dicts(), "heldout": heldout_cases.as_dicts(), "heldout2": heldout2_cases.as_dicts(), "heldout3": heldout3_cases.as_dicts()}
     if args.only:
         sets = {args.only: sets[args.only]}
+    if args.repeat:
+        for name, cases in sets.items():
+            r = await reliability(cases, args.repeat, llm)
+            print(f"{name}: passed once {r['passed_once']:.1f}/{r['total']}, passed all {r['times']} times {r['passed_every_time']}/{r['total']}")
+        return 0
+    if args.typos:
+        sets = {name: [careless(c) for c in cases] for name, cases in sets.items()}
     outcomes = await asyncio.gather(*(run_set(cases, args.faults, llm) for cases in sets.values()))
     for name, results in zip(sets, outcomes, strict=True):
         report[name] = summary = summarise(results)
@@ -180,7 +218,7 @@ async def main() -> int:
                 for who, text in r["transcript"]:
                     print(f"    {who:8} | {text!r}")
     print(f"\n{time.time() - started:.0f}s")
-    if not (args.no_report or args.faults or args.only):
+    if not (args.no_report or args.faults or args.only or args.typos):
         (Path(__file__).parent / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0
 

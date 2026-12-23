@@ -14,9 +14,34 @@ def tidy(text: str) -> str:
     return re.sub(r"[ \t\u00a0]+", " ", text).strip()
 
 
+def storable(text: str) -> str:
+    """Drop what a database cannot store: NUL characters and halves of broken emoji."""
+    return text.encode("utf-8", "ignore").decode().replace("\x00", "").strip()
+
+
 def norm(text: str) -> str:
     """For matching only: lower case, one spelling for nukta and nasal signs."""
     return _one_spelling(tidy(text).lower())
+
+
+# Words that decide what happens. A slip in one of them is mended; anything else is left alone.
+_KEYWORDS = ("tomorrow", "morning", "afternoon", "evening", "tonight", "cancel", "return", "person", "payment", "online", "deliver", "delivery",
+             "address", "landmark", "pincode", "message", "messages", "unsubscribe", "interested", "ordered", "dopahar", "shukravar", "shanivar",
+             "saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "before")
+_REAL_WORDS = {"parson", "sundar"}  # one letter away from a keyword, but words of their own ("parson" is Hinglish for the day after tomorrow)
+
+
+def mend(text: str) -> str:
+    """Correct one wrong, missing, doubled or swapped letter in a keyword: "tomorow evenign" -> "tomorrow evening"."""
+    return re.sub(r"(?<![a-z0-9'])[a-z]{5,12}(?![a-z0-9'])", lambda m: next((k for k in _KEYWORDS if _one_slip(m[0], k)), m[0]), text)
+
+
+def _one_slip(word: str, target: str) -> bool:
+    if word[0] != target[0] or word == target or abs(len(word) - len(target)) > 1 or word.startswith(target) or word in _KEYWORDS or word in _REAL_WORDS:
+        return False
+    i = next((i for i, (a, b) in enumerate(zip(word, target, strict=False)) if a != b), min(len(word), len(target)))
+    a, b = word[i:], target[i:]
+    return a[1:] == b[1:] or a[1:] == b or a == b[1:] or (a[:2] == b[:2][::-1] and a[2:] == b[2:])
 
 
 def _one_spelling(text: str) -> str:

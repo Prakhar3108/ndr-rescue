@@ -20,6 +20,16 @@ jobs:
       - name: Tests on PostgreSQL
         run: uv run python -m pytest -q -n auto --ignore tests/test_evaluation.py
         env: { TEST_POSTGRES_URL: "postgresql://postgres@localhost:5432/postgres" }
+  console:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
   image:
     runs-on: ubuntu-latest
     steps:

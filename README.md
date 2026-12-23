@@ -2,7 +2,7 @@
 
 An agent that saves failed cash-on-delivery orders. It messages the customer on a WhatsApp-style chat in English, Hindi, Hinglish or Tamil, agrees a fix, and writes it to the transport system **exactly once**.
 
-![The desk: shipments, a Hindi conversation, and the shipment's timeline](docs/console.jpg)
+![The desk: shipments, a Tamil conversation with ready-made replies, and the shipment's timeline](docs/console.jpg)
 
 | Read this | For |
 |---|---|
@@ -31,6 +31,7 @@ flowchart LR
 - **Never double-books.** Each confirmed decision is saved with its own idempotency key before the first TMS call. Retries reuse the key, and a `200` is only believed if the shipment really shows the change.
 - **Addresses never reach an LLM.** They are parsed locally. Everything else is masked, checked again, and the exact text sent is visible in the console.
 - **Cannot promise a discount.** Replies are fixed templates. The same check stops human agents too.
+- **Never leaves a customer hanging.** If anything breaks in a turn, the chat goes to a person and the customer is told.
 - **Works without an LLM key**, and during an LLM outage.
 
 ## Run it
@@ -46,10 +47,10 @@ cp .env.example backend/.env                                       # paste the k
 cd backend && uv sync && uv run uvicorn app.asgi:app
 ```
 
-Open http://localhost:8000. **Try as a customer** creates a failed delivery and opens its chat. **Desk** shows it live.
+Open http://localhost:8000 and sign in with the `OPS_PASSWORD` from your `.env`. **Try as a customer** creates a failed delivery and opens its chat. **Desk** shows it live.
 
 ```bash
-uv run python -m pytest -n auto          # 100 tests, about a minute
+uv run python -m pytest -n auto          # 138 tests, about a minute
 uv run python -m evals.run               # accuracy report
 uv run python ../scripts/live_check.py --url http://localhost:8000   # against the real sandbox
 ```

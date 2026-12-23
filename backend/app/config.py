@@ -2,11 +2,12 @@
 
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
     app_secret: str = "dev-only-secret-change-me"
     database_url: str = "sqlite+aiosqlite:///./ndr.db"
@@ -46,8 +47,9 @@ class Settings(BaseSettings):
 
     # Ops console
     ops_password: str = "rescue-demo"
-    demo_mode: bool = True  # shows the demo password on the login page
+    demo_mode: bool = False  # true shows the password on the login page: only for a public demo
     webhook_secret: str = ""
+    public_url: str = Field("", validation_alias=AliasChoices("public_url", "render_external_url"))  # where the TMS can reach us
 
     @property
     def sqlalchemy_url(self) -> str:

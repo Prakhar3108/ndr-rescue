@@ -71,7 +71,10 @@ class Ledger:
 
         done = [i for i in await self._intents(session, shipment.id, status="confirmed") if i.action == action]
         if done and done[-1].payload == payload:
-            return WriteResult(action, "confirmed", duplicate=True)
+            # Probably a repeat, but something may have changed the shipment since (a return, say): look first
+            await session.commit()
+            if state := await self._read_back(client, shipment.awb, action, payload):
+                return WriteResult(action, "confirmed", state=state, duplicate=True)
 
         intent_id = new_id()
         intent = WriteIntent(
@@ -108,17 +111,18 @@ class Ledger:
         except TmsRejected as exc:
             return await self._close(session, shipment, intent, "rejected", problems, exc.code or str(exc.status), {})
         except TmsUnavailable as exc:
-            state = await self._read_back(client, intent)
+            state = await self._read_back(client, intent.awb, intent.action, intent.payload)
             if not state:
                 return await self._still_pending(session, shipment, intent, problems, str(exc))
         return await self._close(session, shipment, intent, "confirmed", problems, None, state)
 
-    async def _read_back(self, client: TmsClient, intent: WriteIntent) -> dict:
+    async def _read_back(self, client: TmsClient, awb: str, action: str, payload: dict) -> dict:
+        """The shipment as the TMS has it, if it shows this write; otherwise nothing."""
         try:
-            state = await client.read_back(intent.awb)
+            state = await client.read_back(awb)
         except (TmsRejected, TmsUnavailable):
             return {}
-        return state if applied(intent.action, intent.payload, intent.awb, state) else {}
+        return state if applied(action, payload, awb, state) else {}
 
     async def _still_pending(self, session, shipment, intent, problems, error) -> WriteResult:
         first_time = intent.attempts == 0
