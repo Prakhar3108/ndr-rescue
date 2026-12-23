@@ -124,6 +124,7 @@ class Ledger:
 
     async def settle(self, session: AsyncSession, client: TmsClient, shipment: Shipment, intent: WriteIntent, replaced: bool = False) -> WriteResult:
         """Finish a saved decision whose outcome we never learned. Time has passed, so look before sending it again."""
+        await session.commit()  # hold no database lock while we wait
         live = await self._look(client, intent.awb)
         if not live:
             return await self._still_pending(session, shipment, intent, [], "TMS not reachable")
