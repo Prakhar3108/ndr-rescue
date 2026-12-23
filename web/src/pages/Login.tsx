@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, session } from "../api";
 
-export function Login({ onDone }: { onDone: () => void }) {
-  const info = useQuery({ queryKey: ["login-info"], queryFn: () => api<{ demo_password: string | null }>("/login-info") });
+export function Login({ demoPassword, onDone }: { demoPassword?: string | null; onDone: () => void }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -35,8 +33,8 @@ export function Login({ onDone }: { onDone: () => void }) {
         <input id="password" type="password" className="field" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         {error && <p role="alert" className="mt-3 text-bad">{error}</p>}
         <button className="btn btn-main mt-5 w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        {info.data?.demo_password && (
-          <p className="mt-4 text-[13px] text-muted">Demo with sandbox data. Password: <code className="rounded bg-canvas px-1 py-0.5 text-ink">{info.data.demo_password}</code></p>
+        {demoPassword && (
+          <p className="mt-4 text-[13px] text-muted">Demo with sandbox data. Password: <code className="rounded bg-canvas px-1 py-0.5 text-ink">{demoPassword}</code></p>
         )}
       </form>
     </div>

@@ -1,6 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
-import { session } from "./api";
+import { api, session } from "./api";
 import { ErrorBoundary } from "./components/State";
 import { Brands } from "./pages/Brands";
 import { Chat } from "./pages/Chat";
@@ -8,9 +9,12 @@ import { Desk } from "./pages/Desk";
 import { Login } from "./pages/Login";
 import { Numbers } from "./pages/Numbers";
 import { TryIt } from "./pages/TryIt";
+import { Welcome } from "./pages/Welcome";
 
 export function App() {
   const [signedIn, setSignedIn] = useState(() => !!session.token());
+  const info = useQuery({ queryKey: ["login-info"], staleTime: Infinity, queryFn: () => api<{ demo: boolean; demo_password: string | null }>("/login-info") });
+  const enter = () => setSignedIn(true);
   useEffect(() => {
     const out = () => setSignedIn(false);
     window.addEventListener("signed-out", out);
@@ -21,22 +25,25 @@ export function App() {
     <Routes>
       <Route path="/c/:token" element={<Chat />} />
       {signedIn ? (
-        <Route element={<Shell />}>
+        <Route element={<Shell demo={!!info.data?.demo} />}>
           <Route path="/" element={<Desk />} />
           <Route path="/s/:id" element={<Desk />} />
           <Route path="/numbers" element={<Numbers />} />
           <Route path="/brands" element={<Brands />} />
-          <Route path="/try" element={<TryIt />} />
+          {info.data?.demo && <Route path="/try" element={<TryIt />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       ) : (
-        <Route path="*" element={<Login onDone={() => setSignedIn(true)} />} />
+        <>
+          {info.data?.demo && <Route path="/" element={<Welcome password={info.data.demo_password ?? ""} onDone={enter} />} />}
+          <Route path="*" element={info.isPending ? null : <Login demoPassword={info.data?.demo_password} onDone={enter} />} />
+        </>
       )}
     </Routes>
   );
 }
 
-function Shell() {
+function Shell({ demo }: { demo: boolean }) {
   const { pathname } = useLocation();
   const link = ({ isActive }: { isActive: boolean }) =>
     `rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${isActive ? "bg-white/15 text-white" : "text-white/75 hover:text-white"}`;
@@ -48,7 +55,7 @@ function Shell() {
           <NavLink to="/" className={link} end>Desk</NavLink>
           <NavLink to="/numbers" className={link}>Numbers</NavLink>
           <NavLink to="/brands" className={link}>Brands</NavLink>
-          <NavLink to="/try" className={link}>Try as a customer</NavLink>
+          {demo && <NavLink to="/try" className={link}>Try as a customer</NavLink>}
         </nav>
         <span className="ml-auto hidden text-white/75 md:block">{session.name()}</span>
         <button className="whitespace-nowrap text-white/75 hover:text-white" onClick={() => { session.clear(); window.dispatchEvent(new Event("signed-out")); }}>Sign out</button>

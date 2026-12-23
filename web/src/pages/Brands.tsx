@@ -51,6 +51,7 @@ function Editor({ brand }: { brand: Brand }) {
             and
             <select className="field" aria-label="Until" value={b.contact_until_hour} onChange={(e) => setB({ ...b, contact_until_hour: +e.target.value })}>{hours.slice(1).map((h) => <option key={h} value={h}>{h}:00</option>)}</select>
           </div></fieldset>
+        <label className="flex items-center gap-2 md:col-span-2"><input type="checkbox" className="size-4 accent-brand" checked={b.ask_if_arrived} onChange={() => setB({ ...b, ask_if_arrived: !b.ask_if_arrived })} />After a booked slot, ask the customer once whether the parcel came</label>
         <div className="flex items-center gap-3 md:col-span-2">
           <button className="btn btn-main" disabled={!dirty || save.isPending || !b.languages.length}>{save.isPending ? "Saving…" : "Save"}</button>
           {!b.languages.length && <span className="text-bad">Pick at least one language.</span>}

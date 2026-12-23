@@ -4,7 +4,7 @@ import { api, type EvalReport, type Metrics } from "../api";
 import { Problem } from "../components/State";
 import { LANGUAGE, OUTCOME, REASON, minutes, rupees } from "../labels";
 
-const SETS = [["samples", "300 sample conversations"], ["hard", "Hard cases"], ["heldout", "Held-out set 1"], ["heldout2", "Held-out set 2"], ["heldout3", "Held-out set 3"]] as const;
+const SETS = [["samples", "300 sample conversations"], ["hard", "Hard cases"], ["heldout", "Held-out set 1"], ["heldout2", "Held-out set 2"], ["heldout3", "Held-out set 3"], ["heldout4", "Held-out set 4"]] as const;
 
 export function Numbers() {
   const [source, setSource] = useState("");
@@ -28,10 +28,29 @@ export function Numbers() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Tile label="Rescued" value={m.rescued_pct == null ? "–" : `${m.rescued_pct}%`} note={`${m.rescued} of ${m.contacted} contacted`} />
           <Tile label="Cost per rescue" value={m.cost_per_rescue_inr == null ? "–" : rupees(m.cost_per_rescue_inr, 2)} note={`${rupees(m.cost_inr, 2)} in total. Limit is ₹10`} />
-          <Tile label="Median time to resolve" value={m.median_minutes_to_resolve == null ? "–" : minutes(m.median_minutes_to_resolve)} note="From first message. Goal is under 2 h" />
+          <Tile label="Median time to resolve" value={m.median_minutes_to_resolve == null ? "–" : minutes(m.median_minutes_to_resolve)} note={"From first message. Goal is under 2\u00a0h"} />
           <Tile label="Waiting for the desk" value={String(m.needs_desk)} note={`${m.with_person} taken over now`} />
         </div>
-        <p className="max-w-prose text-muted">Rescued means the TMS has confirmed a new delivery slot. It does not yet mean delivered: the sandbox has no delivery result, so compare the return rate against a hold-out group before drawing conclusions.</p>
+        <p className="max-w-prose text-muted">Rescued means the TMS has confirmed a new delivery slot. It does not yet mean delivered. The two boxes below answer that.</p>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <section className="card p-4">
+            <h2 className="mb-1 font-semibold">Did the booked parcel arrive?</h2>
+            <p className="mb-2 text-[13px] text-muted">The TMS does not say, so we ask the customer once, after the slot. Goal is over 70% yes.</p>
+            <Counts inOrder data={{ a: m.arrival.yes, b: m.arrival.no, c: m.arrival.asked - m.arrival.yes - m.arrival.no }} names={{ a: "Yes, it came", b: "No, it did not", c: "No answer yet" }} />
+          </section>
+          <section className="card p-4">
+            <h2 className="mb-1 font-semibold">With and without the assistant</h2>
+            <p className="mb-2 text-[13px] text-muted">Some fresh failures are left to the desk, by lot. Everyone assigned counts, reached or not.</p>
+            <table className="w-full text-left tabular-nums">
+              <thead className="text-[13px] text-muted"><tr><th className="pb-1 font-medium">Group</th><th className="pb-1 text-right font-medium">Shipments</th><th className="pb-1 text-right font-medium">Booked again</th><th className="pb-1 text-right font-medium">Returned</th></tr></thead>
+              <tbody>{([["Assistant", m.groups.assistant], ["Desk only (hold-out)", m.groups.holdout]] as const).map(([label, g]) => (
+                <tr key={label} className="border-t border-line"><td className="py-1.5">{label}</td><td className="text-right">{g.shipments}</td><td className="text-right">{share(g.booked, g.shipments)}</td><td className="text-right">{share(g.returned, g.shipments)}</td></tr>
+              ))}</tbody>
+            </table>
+            {m.groups.holdout.shipments < 100 && <p className="mt-2 text-[13px] text-muted">Too few to compare yet. Wait for at least 100 in the hold-out.</p>}
+          </section>
+        </div>
 
         <section className="card p-4">
           <h2 className="mb-3 font-semibold">From first message to rescue</h2>
@@ -69,13 +88,15 @@ export function Numbers() {
           <section className="card p-4">
             <h2 className="mb-2 font-semibold">Accuracy on test conversations</h2>
             {SETS.map(([k, label]) => { const s = ev.data?.[k]; return s && <p key={k} className="flex justify-between border-t border-line py-1.5 first-of-type:border-0"><span>{label}</span><span className="tabular-nums">{s.passed} of {s.total}</span></p>; })}
-            <p className="mt-2 text-[13px] text-muted">Scores after tuning. On first contact with new wording the rules alone got 82 to 85%. See docs/evaluation.md.</p>
+            <p className="mt-2 text-[13px] text-muted">Scores after tuning. On first contact with new wording the rules alone got 82 to 91%. See docs/evaluation.md.</p>
           </section>
         </div>
       </div>
     </div>
   );
 }
+
+const share = (n: number, of: number) => (of ? `${n} (${Math.round((100 * n) / of)}%)` : "–");
 
 function Tile({ label, value, note }: { label: string; value: string; note: string }) {
   return <div className="card p-4"><p className="text-[13px] font-medium text-muted">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p><p className="mt-1 text-[13px] text-muted">{note}</p></div>;
@@ -92,8 +113,8 @@ function Bar({ label, n, of }: { label: string; n: number; of: number }) {
   );
 }
 
-function Counts({ data, names }: { data: Record<string, number>; names: Record<string, string> }) {
-  const rows = Object.entries(data).sort((a, b) => b[1] - a[1]);
+function Counts({ data, names, inOrder = false }: { data: Record<string, number>; names: Record<string, string>; inOrder?: boolean }) {
+  const rows = inOrder ? Object.entries(data) : Object.entries(data).sort((a, b) => b[1] - a[1]);
   if (!rows.length) return <p className="text-muted">Nothing yet.</p>;
   return <>{rows.map(([k, n]) => <p key={k} className="flex justify-between border-t border-line py-1.5 first-of-type:border-0"><span>{names[k] ?? k}</span><span className="tabular-nums">{n}</span></p>)}</>;
 }

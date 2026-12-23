@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Detail, type TmsShipment } from "../api";
 import { HELD, LANGUAGE, REASON, SLOTS, bookableDays, day, dayTime, describeWrite, eventDetail, eventTitle, rupees, time } from "../labels";
 import { Problem, State } from "./State";
+import { Why } from "./Why";
 
 export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
   const client = useQueryClient();
@@ -72,7 +73,7 @@ function Composer({ detail, busy, send }: { detail: Detail; busy: boolean; send:
     queryFn: () => api<{ label: string; text: string }[]>(`/conversations/${detail.conversation_id}/quick-replies`) });
   if (!detail.conversation_id) return null;
   if (detail.status !== "human")
-    return <p className="border-t border-line bg-white px-4 py-3 text-muted">{detail.status === "opted_out" ? "Nobody can message this customer any more." : "The assistant is handling this. Take over to write yourself."}</p>;
+    return <p className="border-t border-line bg-white px-4 py-3 text-muted">{detail.status === "opted_out" ? "Nobody can message this customer any more." : detail.status === "desk" ? "The customer is waiting for a person. Take over to reply." : "The assistant is handling this. Take over to write yourself."}</p>;
   const submit = () => { if (text.trim()) send(text).then(() => setText(""), () => undefined); };
   return (
     <form className="border-t border-line bg-white p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -89,6 +90,7 @@ function Composer({ detail, busy, send }: { detail: Detail; busy: boolean; send:
 }
 
 function Facts({ s }: { s: Detail }) {
+  const decided = s.writes.filter((w) => w.status === "confirmed" && (w.action === "reattempt" || w.action === "rto")).pop();
   const rows: [string, string][] = [
     ["AWB", s.awb], ["Order", `${s.brand}: ${s.items.map((i) => i.name).join(", ")}`], ["To collect", `${rupees(s.cod_amount)} · ${s.payment_mode === "COD" ? "cash" : "online link sent"}`],
     ["Failed because", `${REASON[s.reason] ?? s.reason}. ${s.remark}`], ["Phone", s.phone],
@@ -96,9 +98,17 @@ function Facts({ s }: { s: Detail }) {
     ["Next delivery", s.booked ? `${day(s.booked.date)}, ${s.booked.slot}` : "Not booked"], ["Cost so far", rupees(s.cost_inr, 2)],
   ];
   return (
-    <dl className="grid grid-cols-[104px_1fr] gap-x-3 gap-y-1.5 border-b border-line p-4">
-      {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-[13px] text-muted">{k}</dt><dd className="break-words">{v}</dd></div>)}
-    </dl>
+    <div className="border-b border-line p-4">
+      <dl className="grid grid-cols-[104px_1fr] gap-x-3 gap-y-1.5">
+        {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-[13px] text-muted">{k}</dt><dd className="break-words">{v}</dd></div>)}
+      </dl>
+      {decided && (
+        <details className="mt-3 rounded-md bg-brand-soft px-3 py-2">
+          <summary className="font-medium">{decided.action === "rto" ? "Why is it going back?" : "Why was it booked like this?"}</summary>
+          <div className="mt-2"><Why write={decided} /></div>
+        </details>
+      )}
+    </div>
   );
 }
 

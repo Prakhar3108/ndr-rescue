@@ -1,7 +1,12 @@
+@import "@fontsource/mukta/400.css";
+@import "@fontsource/mukta/600.css";
+@import "@fontsource/mukta/700.css";
+@import "@fontsource/mukta-malar/400.css";
+@import "@fontsource/mukta-malar/600.css";
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif;
+  --font-sans: "Mukta", "Mukta Malar", system-ui, "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif; /* one family for English, Hindi and Tamil */
   --color-ink: #191919;
   --color-muted: #5c6468;
   --color-line: #dfe4e6;
@@ -18,7 +23,7 @@
 }
 
 html, body, #root { height: 100%; }
-body { background: var(--color-canvas); color: var(--color-ink); font-size: 14px; line-height: 1.45; }
+body { background: var(--color-canvas); color: var(--color-ink); font-size: 15px; line-height: 1.45; }
 button:not(:disabled), select, summary { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--color-data); outline-offset: 2px; }
 

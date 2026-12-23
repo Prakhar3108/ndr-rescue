@@ -19,7 +19,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { broken: 
 const TONE = { good: "text-good-text", warn: "text-[#8a5a00]", bad: "text-bad", quiet: "text-muted" };
 
 /** Status as icon and words, never colour alone. */
-export function State({ row }: { row: { status: string; outcome: string | null; assigned_to?: string | null } }) {
+export function State({ row }: { row: { status: string; outcome: string | null; assigned_to?: string | null; group?: string | null } }) {
   const s = stateOf(row);
   return <span className={`font-medium ${TONE[s.tone]}`}><span aria-hidden className="mr-1 inline-block w-3 text-center">{s.icon}</span>{s.text}</span>;
 }

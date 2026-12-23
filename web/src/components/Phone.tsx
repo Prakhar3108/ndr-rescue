@@ -4,7 +4,7 @@ import { api, type ChatView } from "../api";
 import { time } from "../labels";
 
 /** The customer's screen. WhatsApp-like on purpose: that is the channel this stands in for. */
-export function Phone({ token }: { token: string }) {
+export function Phone({ token, ideas = [] }: { token: string; ideas?: string[] }) {
   const client = useQueryClient();
   const chat = useQuery({ queryKey: ["chat", token], queryFn: () => api<ChatView>(`/chat/${token}`), refetchInterval: 2500 });
   const [text, setText] = useState("");
@@ -13,10 +13,11 @@ export function Phone({ token }: { token: string }) {
   const attempt = useRef({ text: "", id: "" });
   const box = useRef<HTMLDivElement>(null);
   const count = (chat.data?.messages.length ?? 0) + (sending ? 1 : 0);
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [count]);
+  const shown = ideas.join("|"); // the suggestions take room, so the newest message would slip out of sight
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [count, shown]);
 
-  async function send() {
-    const body = text.trim();
+  async function send(said = text) {
+    const body = said.trim();
     if (!body || sending) return;
     setSending(body);
     setText("");
@@ -55,6 +56,11 @@ export function Phone({ token }: { token: string }) {
         {sending && <div className="flex justify-end"><div className={`${bubble} bg-mine opacity-70`}><p className="break-words whitespace-pre-wrap">{sending}</p></div></div>}
       </div>
       {error && <p role="alert" className="bg-white px-4 py-2 text-bad">{error}</p>}
+      {ideas.length > 0 && !sending && (
+        <div className="flex flex-wrap justify-end gap-1.5 px-3 pb-2" aria-label="Things you could answer">
+          {ideas.map((t) => <button key={t} onClick={() => void send(t)} className="rounded-full border border-brand/30 bg-white px-3 py-1 text-[13px] text-brand hover:bg-brand-soft">{t}</button>)}
+        </div>
+      )}
       <form className="flex gap-2 bg-canvas p-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <input className="field h-11 rounded-full px-4 text-base" aria-label="Your message" placeholder="Message" value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} />
         <button className="btn btn-main h-11 rounded-full px-5" disabled={!text.trim() || !!sending}>Send</button>

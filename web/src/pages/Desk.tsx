@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Brand, type Metrics, type Row } from "../api";
 import { Problem, State } from "../components/State";
@@ -19,18 +19,21 @@ const TABS: { id: string; label: string; count?: (m: Metrics) => number }[] = [
 export function Desk() {
   const { id } = useParams();
   const go = useNavigate();
-  const [state, setState] = useState("");
+  const [picked, setState] = useState<string | null>(null);
   const [filters, setFilters] = useState({ reason: "", language: "", brand: "", source: "" });
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const q = useDeferredValue(search);
+  const metrics = useQuery({ queryKey: ["metrics", ""], queryFn: () => api<Metrics>("/metrics"), refetchInterval: 8000 });
+  const waiting = metrics.data?.needs_desk ?? 0;
+  const state = picked ?? (waiting ? "desk" : ""); // open on what needs a person, if anything does
+  useEffect(() => { document.title = waiting ? `(${waiting}) NDR Rescue` : "NDR Rescue"; }, [waiting]);
   const params = new URLSearchParams({ state, q, page: String(page), ...filters });
 
   const list = useQuery({
     queryKey: ["shipments", params.toString()], queryFn: () => api<{ total: number; per_page: number; rows: Row[] }>(`/shipments?${params}`),
     refetchInterval: 4000, placeholderData: keepPreviousData,
   });
-  const metrics = useQuery({ queryKey: ["metrics", ""], queryFn: () => api<Metrics>("/metrics"), refetchInterval: 8000 });
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => api<Brand[]>("/brands"), staleTime: 60000 });
   const client = useQueryClient();
   const outreach = useMutation({ mutationFn: () => api<{ contacted: number }>("/outreach", { limit: 10 }), onSettled: () => client.invalidateQueries() });
@@ -59,7 +62,7 @@ export function Desk() {
             <Pick label="Any source" value={filters.source} options={{ pilot: "Pilot", demo: "Tried by hand", eval: "Automated tests" }} onChange={(source) => set({ source })} />
           </div>
         </div>
-        {state === "desk" && <p className="border-b border-line px-3 py-1.5 text-[13px] text-muted">Repeat failures first, then the highest value.</p>}
+        {state === "desk" && <p className="border-b border-line px-3 py-1.5 text-[13px] text-muted">Broken promises first, then repeat failures, then the highest value.</p>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {list.error && !list.data ? <Problem error={list.error} retry={() => list.refetch()} /> : null}
           {list.isPending && <p className="p-6 text-center text-muted">Loading shipments…</p>}
@@ -84,7 +87,7 @@ export function Desk() {
           </ul>
         </div>
         <footer className="flex items-center justify-between gap-2 border-t border-line p-2 text-[13px] text-muted">
-          <span>{list.data?.total.toLocaleString("en-IN") ?? "…"} shipments</span>
+          <span>{list.data?.total.toLocaleString("en-IN") ?? "…"} {list.data?.total === 1 ? "shipment" : "shipments"}</span>
           {pages > 1 && (
             <span className="flex items-center gap-1">
               <button className="btn h-8 px-2" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
@@ -101,10 +104,31 @@ export function Desk() {
         )}
       </section>
       {id ? <Workspace key={id} id={id} onBack={() => go("/")} /> : (
-        <div className="hidden flex-1 place-items-center p-8 text-center text-muted lg:grid">
-          <p>Pick a shipment to read the conversation.<br />Start with the ones that need the desk.</p>
-        </div>
+        <Start m={metrics.data} first={state === "desk" ? list.data?.rows[0]?.id : undefined} open={(x) => go(`/s/${x}`)} show={setState} />
       )}
+    </div>
+  );
+}
+
+/** The empty side of the desk answers the first question of the day: is there anything for me? */
+function Start({ m, first, open, show }: { m?: Metrics; first?: string; open: (id: string) => void; show: (state: string) => void }) {
+  if (!m) return <div className="hidden flex-1 lg:block" />;
+  const n = m.needs_desk;
+  const others: [string, number, string][] = [["with the assistant, waiting for the customer", m.waiting, "waiting"], ["taken over by a colleague", m.with_person, "human"], ["booked for a new delivery", m.rescued, "rescheduled"], ["going back to the seller", m.outcomes.rto ?? 0, "rto"]];
+  return (
+    <div className="hidden flex-1 overflow-y-auto p-10 lg:block">
+      <h1 className="text-3xl font-bold">{n === 0 ? "Nothing needs you right now" : n === 1 ? "1 customer needs you" : `${n} customers need you`}</h1>
+      {n > 0 ? (
+        <>
+          <p className="mt-1 text-lg text-muted">{rupees(m.needs_desk_value)} to collect on {n === 1 ? "that order" : "those orders"}.{m.broken_promises > 0 && <span className="font-medium text-bad"> {m.broken_promises} {m.broken_promises === 1 ? "was" : "were"} promised a delivery that did not come.</span>}</p>
+          {first ? <button className="btn btn-main mt-5 h-10 px-4" onClick={() => open(first)}>Open the first one</button> : <button className="btn btn-main mt-5 h-10 px-4" onClick={() => show("desk")}>Show them</button>}
+        </>
+      ) : <p className="mt-1 text-lg text-muted">The assistant has it. Cases it cannot settle appear here.</p>}
+      <ul className="mt-10 max-w-md border-t border-line">
+        {others.map(([label, count, s]) => (
+          <li key={s} className="border-b border-line"><button className="flex w-full items-baseline gap-3 py-2.5 text-left hover:bg-white" onClick={() => show(s)}><span className="w-12 text-right text-xl font-semibold tabular-nums">{count}</span><span>{label}</span></button></li>
+        ))}
+      </ul>
     </div>
   );
 }

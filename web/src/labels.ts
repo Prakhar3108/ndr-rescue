@@ -6,12 +6,14 @@ export const LANGUAGE: Record<string, string> = { en: "English", hinglish: "Hing
 export const ACTION: Record<string, string> = { reattempt: "Book delivery", address: "Update address", prepaid: "Switch to online payment", rto: "Return to seller", opt_out: "Stop messages" };
 export const OUTCOME: Record<string, string> = {
   rescheduled: "Delivery booked", rto: "Returning", opted_out: "Said STOP", closed_politely: "Closed politely", address_fixed: "Address fixed, no slot yet",
-  prepaid: "Paying online, no slot yet", already_booked: "Already booked", replaced: "Replaced", open: "Still open",
+  prepaid: "Paying online, no slot yet", already_booked: "Already booked", replaced: "Replaced", open: "Still open", not_arrived: "Booked, but it did not come",
 };
+export const STATUS: Record<string, string> = { NDR: "Delivery failed, nothing booked", REATTEMPT_SCHEDULED: "Delivery booked", RTO_CONFIRMED: "Going back to the seller" };
 export const SLOTS = ["morning", "afternoon", "evening"];
 
 type Tone = "good" | "warn" | "bad" | "quiet";
-export function stateOf(row: { status: string; outcome: string | null; assigned_to?: string | null }): { text: string; tone: Tone; icon: string } {
+export function stateOf(row: { status: string; outcome: string | null; assigned_to?: string | null; group?: string | null }): { text: string; tone: Tone; icon: string } {
+  if (row.status === "new" && row.group === "holdout") return { text: "Hold-out group: call as today", tone: "warn", icon: "☎" };
   if (row.status === "desk") return { text: "Needs the desk", tone: "bad", icon: "!" };
   if (row.status === "human") return { text: row.assigned_to ? `With ${row.assigned_to}` : "With a person", tone: "warn", icon: "●" };
   if (row.status === "opted_out") return { text: "Said STOP", tone: "quiet", icon: "⊘" };
@@ -28,8 +30,10 @@ const EVENT: Record<string, string> = {
   LLM_SKIPPED: "Kept from the AI provider", WRITE_REQUESTED: "Writing to the TMS", WRITE_RETRIED: "TMS failed, retried safely", WRITE_CONFIRMED: "TMS confirmed",
   WRITE_REJECTED: "TMS refused", WRITE_PENDING: "TMS did not answer, still trying", WRITE_HELD: "Held back, not written", WRITE_NOT_NEEDED: "Already so in the TMS", OUTCOME: "Outcome", REMINDER_SENT: "Reminder sent",
   HANDED_TO_DESK: "Handed to the desk", TAKEN_OVER: "Taken over", RELEASED: "Given back to the assistant", OPTED_OUT: "Customer said STOP",
-  NOTE: "Note", CLAIMED_NO_VISIT: "Customer says nobody came",
+  NOTE: "Note", CLAIMED_NO_VISIT: "Customer says nobody came", ARRIVAL_ASKED: "Asked whether the parcel came", ARRIVED: "Customer says it arrived",
+  NOT_ARRIVED: "Customer says it did not arrive",
 };
+const UNDERSTOOD: Record<string, string> = { wants_delivery: "wants it", wants_return: "wants a return", keeps_parcel: "did not refuse it", opt_out: "STOP", wants_prepaid: "wants to pay online" };
 export const HELD: Record<string, string> = {
   BOOKED_ELSEWHERE: "Someone else booked it meanwhile", RETURNED_ELSEWHERE: "Someone else confirmed a return", SLOT_PASSED: "The slot was over before the TMS came back",
   REPLACED: "The customer chose something else", STATUS_CHANGED: "The shipment has a new status",
@@ -48,7 +52,8 @@ export function eventDetail(kind: string, d: Record<string, unknown>): string {
     case "WRITE_RETRIED": return `${ACTION[s("action")]}: ${(d.failures as string[]).length} failed ${(d.failures as string[]).length === 1 ? "try" : "tries"}, same key reused`;
     case "WRITE_REJECTED": return `${ACTION[s("action")]}: ${s("code")}`;
     case "WRITE_PENDING": return ACTION[s("action")] ?? "";
-    case "UNDERSTOOD": return Object.entries(d).filter(([k, v]) => v && k !== "next").map(([k, v]) => (v === true ? k.replaceAll("_", " ") : Array.isArray(v) ? `gave ${v.join(", ")}` : String(v))).join(" · ") || "Nothing usable";
+    case "UNDERSTOOD": return Object.entries(d).filter(([k, v]) => v && !["next", "complaint", "no_visit"].includes(k)).map(([k, v]) => (v === true ? UNDERSTOOD[k] ?? k.replaceAll("_", " ") : Array.isArray(v) ? `gave ${v.join(", ")}` : k === "day" ? day(String(v)) : String(v))).join(" · ") || "nothing usable";
+    case "ARRIVAL_ASKED": return `Booked for ${day(s("date"))}, ${s("slot")}`;
     case "NOTE": return s("text");
     default: return s("reason") || s("why");
   }
