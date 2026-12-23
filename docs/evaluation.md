@@ -36,7 +36,7 @@
 
 ## Cost per rescued shipment
 
-₹0.22 to ₹0.50 in the simulated sets, against Ritu's limit of ₹10.
+₹0.21 to ₹0.50 in the simulated sets, against Ritu's limit of ₹10.
 
 | Part | Assumption |
 |---|---|
