@@ -1,7 +1,7 @@
 """Find the day and slot a customer means, in four languages.
 
-The hard parts: "kal" is both yesterday and tomorrow, and people say what does NOT work first
-("kal nahi, parso aana").
+The hard parts: "kal" is both yesterday and tomorrow, people say what does NOT work first ("kal nahi, parso
+aana"), and they tell us what happened before they say what they want ("nobody came today, send it tomorrow").
 """
 
 import re
@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from .text import words
 
 PAST, TOO_FAR = -1, 99  # offsets with a special meaning
+MANY = 12  # nobody names more days than this; a message made of 500 is an attack on our time
 
 _RELATIVE: list[tuple[int, re.Pattern]] = [
     (PAST, words(r"yesterday|day before yesterday|last (?:night|week|time)|beeta kal|nettru|neththu", r"बीता कल|बीते कल", r"நேற்று|முந்தாநாள்")),
@@ -66,7 +67,7 @@ _SLOTS: list[tuple[str, re.Pattern]] = [
     ("afternoon", words(r"after ?-?noon|noon|lunch(?: ?time)?|second half|2nd half|do?pa+ha+r|dope?ha?r|dupa?her|dupahar|mathiyam\w*|madhiyam\w*|mathiyanam|mathyanam",
                         r"दोपहर", r"மதியம்|மதியத்|பிற்பகல்|மத்தியான")),
     ("morning", words(r"morning|mrng|mornin|first half|1st half|subah?|subha|subeh|savere|sawere|kaalai\w*|kalaila|kalai", r"सुबह|सवेरे|प्रातः", r"காலை")),
-    ("evening", words(r"evening|evng|eve|evenin|night|tonight|after (?:office|work)|office ke baad|shaa?a?m|sha+m|raat|raath|maalai\w*|malaila|malai|sayang\w*|saayang\w*|iravu|nightla",
+    ("evening", words(r"evening|evng|eve|evenin|night|tonight|after (?:office|work)|office ke baad|shaa?a?m|sha+m|raat|raath|maalai\w*|malaila|malai|saa?yan(?:g|d|th)\w*|iravu|nightla",
                       r"शाम|रात|ऑफिस के बाद", r"மாலை|சாயங்கால|சாய்ந்தர|இரவு|நைட்")),
 ]
 _CLOCK = re.compile(
@@ -84,9 +85,31 @@ _NEG_AHEAD = words(  # English puts the "not" before the day
     r"not|don't|dont|do not|can't|cant|cannot|won't|wont|never|avoid|except|isn't|unavailable|instead of|rather than|"
     r"(?:am|i'm|im|i'll be|will be|be) (?:busy|out|away|travell?ing|unavailable)")
 _NEG_BEHIND = words(  # Hindi and Tamil put it after; English sometimes does
-    r"nahi+n?|nai|mat|na(?= )|venda+m?|vena+m|illa+i?|mudiya\w*|maa?tt?en|matten|bahar|busy|(?:is |are |will )?not|won't|can't|doesn't|isn't|not possible|(?:ke )?bajay|ki jagah",
-    r"नहीं|मत|बाहर|व्यस्त|के बजाय|की जगह", r"வேண்டாம்|வேணாம்|இல்லை|இல்ல|முடியாது|வராதீ|வெளியே|பதிலாக|\S*மாட்டே|\S*மாட்டோ")
+    r"nahi+n?|nai|mat|na(?= )|venda+m?|vena+m|illa+i?|mudiya\w*|maa?tt?en|matten|[a-z]+a(?:dh|th)(?:i|ee|e)ng\w*|bahar|busy|(?:is |are |will )?not|won't|can't|doesn't|isn't|not possible|(?:ke )?bajay|ki jagah",
+    r"नहीं|मत|बाहर|व्यस्त|के बजाय|की जगह", r"வேண்டாம்|வேணாம்|இல்லை|இல்ல|முடியாது|\S*\u0bbeதீ|\S*\u0bbeதே|வெளியே|பதிலாக|\S*மாட்டே|\S*மாட்டோ")
 _PAST_AFTER = words(r"tha|thi|aaya|aya|gaya|aaye|kiya|bola|bheja", r"था|थी|थे|आया|गया|किया|बोला")
+# The verb next to a day tells whether it is part of the story or of the wish. English verbs come before the day,
+# Indian ones after it: "nobody came today", "aaj koi nahi aaya".
+_HAPPENED = (r"(?:did not|didn'?t|never|could not|couldn'?t|supposed)(?: to)?(?: \w+)?|came|went|waited|was|were|wasn'?t|weren'?t|had|missed|called|rang|knocked|visited|tried|received|"
+             r"reached|arrived|showed up|turned up|slept|forgot|saw|got (?:a|the|your|his|no) \w+")
+_ASKED_FOR = (r"send|deliver|bring|come|drop|give|book|schedule|reschedule|arrange|try|please|pls|plz|kindly|can|could|prefer|want|need|make it|thinking|hoping|planning|asked|told|said")
+_SUITS = r"ok|okay|fine|good|great|better|best|perfect|works?|suits?|possible|convenient|free|available"
+_ENGLISH_VERB = re.compile(rf"(?<![a-z'])(?:(?P<past>{_HAPPENED})|(?P<wish>{_ASKED_FOR}))(?![a-z'])")
+_ENGLISH_AFTER = re.compile(rf"(?<![a-z'])(?:(?P<past>{_HAPPENED})|(?P<wish>{_ASKED_FOR}|{_SUITS}))(?![a-z'])")
+_INDIAN_PAST = words(
+    r"tha|thi|aaya|aya|aayi|gaya|gayi|aaye|gaye|kiya|bola|bheja|mila|mili|varala(?!a?m)\w*|varavill?ai|vandh?(?:aa?nga|aaru?|uchu)|irund?h?en|irunthen|pon(?:en|om)|poirundh\w*|edukkala\w*|pannala\w*",
+    r"था|थी|थे|आया|आए|आई|गया|गई|गए|किया|बोला|मिला|मिली",
+    r"வரல(?![\u0b80-\u0bff])|வரலை|வரவில்லை|வரவே இல்ல|வந்தார்|வந்தாங்க|வந்தாரு|வந்துச்சு|இருந்தேன்|இருந்தோம்|போயிருந்|போனேன்|போயிட்டேன்|எடுக்கல|எடுக்கவில்லை|பண்ணல|கிடைக்கல")
+_INDIAN_WISH = words(
+    r"bhej(?!a(?![a-z]))\w*|bhijwa\w*|aana|aao|aajao|aa ?ja\w*|aaiy\w*|laana|lao|le ?aa\w*|la ?do|de ?(?:do|dena|dijiye|jana|jao)|kar ?(?:do|dena|dijiye)|karo|kijiye|chah?iye?|chalega|chalegi|theek|thik|sahi|"
+    r"anupp?u\w*|vaa?nga\w*|varala+m|kond?u\w*|kudu\w*|venum\w*|vendum\w*|pannu?nga",
+    r"भेज(?!ा)\S*|आना|आओ|आइए\S*|आ जा\S*|लाना|लाओ|ले आ\S*|दे (?:दो|देना|दीजिए|जाना)|कर (?:दो|देना|दीजिए)|करो|कीजिए|चाहिए|चलेगा|ठीक|सही|डिलीवर\S*",
+    r"அனுப்பு|அனுப்பலாம்|வாங்க|வாருங்கள்|வரலாம்|வரவும்|வரட்டும்|கொண்டு|கொடு|வேணும்|வேண்டும்|பண்ணுங்க|செய்யுங்கள்|ஓகே|சரி")
+_UNTIL = re.compile(r" ?(?:tak|तक|varai|வரை)(?![a-z])")
+_JOINS = re.compile(r"\s*(?:(?:in|at|the|by|on|around|about|of|after|before|ko|ke|ki|mein|me|se|को|के|में|से)\s+)*")
+_LIST = re.compile(r"\s*(?:or|and|/|ya|aur|या|और|அல்லது)?\s*")
+_INSTEAD = re.compile(r"^\W*(?:or|otherwise|else|if not|warna|ya|nahi to|या|वरना|அல்லது)(?![a-z])|(?<![a-z])also(?![a-z])")
+_SMALL_WORD = re.compile(r"(?<![a-z])(?:in|at|the|by|on|around|of|after|before|ok|yes|haan|ko|ke|ki|mein|me|se)(?![a-z])|[\W_]+|को|के|में|से|हां")
 _CORRECTION = words(
     r"actually|no|nope|sorry|wait|instead|rather|i mean|make (?:it|that)|change (?:it )?to|nahi+n?|nai|balki|matlab|illa+i?", r"नहीं|बल्कि|मतलब|नही", r"இல்லை|இல்ல|அல்ல")
 # A day can be a limit or an absence instead of a wish: "before Friday", "I'm back on Friday", "shukrawar tak bahar hoon"
@@ -114,13 +137,15 @@ def find_when(text: str, today: date) -> When:
     days = _day_mentions(text, today)
     slots = _slot_mentions(text)
     out = When(spans=[m[:2] for m in days + slots])
+    days, slots = days[:MANY], slots[:MANY]
 
-    good_slots = _drop_negated(text, slots)
-    good_days = _drop_negated(text, days)
+    weight = _weigh(text, days + slots)
+    good_slots = [m for m in _drop_negated(text, slots) if weight[m[:2]] >= 0]
+    good_days = [m for m in _drop_negated(text, days) if weight[m[:2]] >= 0]
     if not good_days and good_slots:  # "not tomorrow morning, evening" rules out the morning, not the day
         lost = [s for s in slots if s not in good_slots]
         good_days = [d for d in days if any(0 <= s[0] - d[1] <= 6 or 0 <= d[0] - s[1] <= 6 for s in lost)]
-    kept = _last_word(text, _wishes(text, [m for m in good_days if m[2] != PAST]))
+    kept = _last_word(text, _wishes(text, _heaviest([m for m in good_days if m[2] != PAST], weight)))
     if kept:
         values = [m[2] for m in kept]
         concrete = [v for v in values if v != TOO_FAR]
@@ -130,13 +155,83 @@ def find_when(text: str, today: date) -> When:
             out.day, out.past = value, value < today
         else:
             out.too_far = True
-    good_slots = _last_word(text, good_slots)
+    good_slots = _last_word(text, _heaviest(good_slots, weight))
     if good_slots:  # "at work till 6, so Saturday around 1 pm": the time closest to the day counts
         best = min(("name", "clock", "bare").index(m[3]) for m in good_slots)
         good_slots = [m for m in good_slots if ("name", "clock", "bare").index(m[3]) == best]
         anchor = kept[0][0] if kept else 0
         out.slot = min(good_slots, key=lambda m: abs(m[0] - anchor))[2]
     return out
+
+
+def _weigh(text: str, mentions: list[tuple]) -> dict[tuple, int]:
+    """How much a day or slot looks like the wish: 2 it goes with "send" or "bhejo", 1 it stands alone,
+    0 it is said about something else ("tomorrow is my exam"), -1 it tells what happened ("nobody came today")."""
+    groups: list[list[tuple]] = []  # days and slots said in one breath: "tomorrow evening", "at 6 pm on Friday"
+    for m in sorted(mentions):
+        if groups and _one_breath(text, groups[-1], m):
+            groups[-1].append(m)
+        else:
+            groups.append([m])
+    spans = [(min(m[0] for m in g), max(m[1] for m in g)) for g in groups]
+    breaks = [0, *(e for m in _CLAUSE.finditer(text) for e in m.span()), len(text)]
+    weights: list[int] = []
+    for i, (start, end) in enumerate(spans):
+        lo, hi = max(b for b in breaks if b <= start), min(b for b in breaks if b >= end)
+        before = text[max(lo, spans[i - 1][1] if i else 0) : start]
+        after = text[end : min(hi, spans[i + 1][0] if i + 1 < len(spans) else hi)]
+        verb = None if _UNTIL.match(after) else _verb(before, after)  # "kal subah tak paise aa jayenge": a limit, not a wish
+        if verb == "past" and not any(m[3] == "day" and _is_future_word(text[m[0] : m[1]]) for m in groups[i]):
+            weights.append(-1)
+        elif _INSTEAD.search(text[lo:start]) or _INSTEAD.search(after):
+            weights.append(0)
+        elif verb == "wish":
+            weights.append(2)
+        else:
+            weights.append(0 if _SMALL_WORD.sub("", _without(text, spans, lo, hi)) else 1)
+    for i in range(1, len(spans)):  # "tomorrow or Friday please": a list shares its verb
+        if _LIST.fullmatch(text[spans[i - 1][1] : spans[i][0]]) and min(weights[i - 1 : i + 1]) >= 0:
+            weights[i - 1] = weights[i] = max(weights[i - 1 : i + 1])
+    return {m[:2]: w for g, w in zip(groups, weights, strict=True) for m in g}
+
+
+def _verb(before: str, after: str) -> str | None:
+    english, after_english = list(_ENGLISH_VERB.finditer(before)), _ENGLISH_AFTER.search(after)
+    indian = [(m.start(), k) for k, p in (("past", _INDIAN_PAST), ("wish", _INDIAN_WISH)) for m in p.finditer(after)]
+    indian_before = [(m.start(), k) for k, p in (("past", _INDIAN_PAST), ("wish", _INDIAN_WISH)) for m in p.finditer(before)]
+    if english:
+        return english[-1].lastgroup
+    if indian:
+        return min(indian)[1]
+    if after_english:
+        return after_english.lastgroup
+    return max(indian_before)[1] if indian_before else None
+
+
+def _one_breath(text: str, group: list[tuple], m: tuple) -> bool:
+    last = group[-1]
+    if m[0] < last[1]:  # "this morning" is a day and a slot at once
+        return True
+    if m[3] == "day" and any(g[3] == "day" for g in group):
+        return False
+    gap = text[last[1] : m[0]]
+    return bool(_JOINS.fullmatch(gap.replace(",", " ") if last[3] == "day" else gap))
+
+
+def _is_future_word(word: str) -> bool:
+    return any(offset > 0 and pattern.fullmatch(word) for offset, pattern in _RELATIVE)
+
+
+def _without(text: str, spans: list[tuple[int, int]], lo: int, hi: int) -> str:
+    chars = list(text)
+    for a, b in spans:
+        chars[a:b] = " " * (b - a)
+    return "".join(chars[lo:hi])
+
+
+def _heaviest(mentions: list[tuple], weight: dict[tuple, int]) -> list[tuple]:
+    top = max((weight[m[:2]] for m in mentions), default=0)
+    return [m for m in mentions if weight[m[:2]] == top]
 
 
 def _wishes(text: str, days: list[tuple]) -> list[tuple]:
@@ -167,6 +262,7 @@ def _day_mentions(text: str, today: date) -> list[tuple]:
 
     def take(start: int, end: int, value) -> None:
         nonlocal free
+        end = _word_end(free, end)
         found.append((start, end, value, "day"))
         free = free[:start] + "\0" * (end - start) + free[end:]
 
@@ -200,7 +296,7 @@ def _slot_mentions(text: str) -> list[tuple]:
     for slot, pattern in _SLOTS:
         for m in pattern.finditer(text):
             if not any(a < m.end() and m.start() < b for a, b, *_ in found):
-                found.append((m.start(), m.end(), slot, "name"))
+                found.append((m.start(), _word_end(text, m.end()), slot, "name"))
     named = found[0][2] if found else None
     for m in _CLOCK.finditer(text):
         found.append((m.start(), m.end(), _slot_of(int(m["h"]), m["u"], named), "clock"))
@@ -213,6 +309,11 @@ def _slot_mentions(text: str) -> list[tuple]:
                 hour = hour - 1 or 12
             found.append((m.start(), m.end(), _slot_of(hour, "", named), "bare"))
     return sorted(found, key=lambda f: f[0])
+
+
+def _word_end(text: str, end: int) -> int:
+    """Tamil adds endings to its words (சனி + க்கிழமை): the whole word names the day."""
+    return end + len(re.match(r"[\u0b80-\u0bff]*", text[end:])[0]) if text[end - 1 : end] >= "\u0b80" else end
 
 
 def _slot_of(hour: int, unit: str, named: str | None) -> str:

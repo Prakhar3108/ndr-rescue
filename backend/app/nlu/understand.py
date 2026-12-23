@@ -4,10 +4,12 @@ import re
 from dataclasses import dataclass, field, fields
 from datetime import date
 
+from . import denial
 from . import lexicon as lx
 from .address import PLACE_WORD, AddressParts, parse_address
 from .dates import find_when
 from .language import detect_language
+from .stop import is_opt_out, without_no_calls
 from .text import mend, norm, token_list
 
 QUESTIONS = ("order", "amount", "who", "status")
@@ -109,7 +111,8 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     f.off_topic = says(lx.OFF_TOPIC)
     f.abusive = says(lx.ABUSE)
     f.asks_concession = says(lx.CONCESSION)
-    f.wants_human = says(lx.HUMAN)
+    f.wants_human = says(lx.HUMAN, without_no_calls(t))
+    says(lx.HUMAN)
     f.dispute = says(lx.DISPUTE)
     f.no_visit = says(lx.NO_VISIT)
     f.complaint = f.no_visit or says(lx.TOO_LATE)
@@ -120,10 +123,18 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     when = find_when(t, today)
     seen.extend(when.spans or [])
     wishes = _ruling_out_a_day(t, when.spans or [])
-    keep, family = says(lx.KEEP), says(lx.FAMILY_ORDERED)
-    f.not_ordered = says(lx.NOT_ORDERED) and not family
-    f.wants_return = (says(lx.RETURN, lx.KEEP.sub(" ", wishes)) or f.not_ordered) and not family
-    says(lx.RETURN)
+    keep, family = says(denial.KEEP), says(lx.FAMILY_ORDERED)
+    wishes = denial.COURIER_REFUSED.sub(" ", denial.KEEP.sub(" ", wishes))
+    f.not_ordered = says(lx.NOT_ORDERED, wishes) and not family
+    says(lx.NOT_ORDERED)
+    asked = denial.REFUSED_BEFORE.sub(" ", wishes)
+    asks_return = says(lx.RETURN, asked) or says(denial.STAY_AWAY) or f.not_ordered
+    # "I refused it yesterday, bring it tomorrow": a refusal in the past only counts when nothing newer is asked
+    refused = says(denial.REFUSED_BEFORE, wishes) and not (says(lx.DELIVER, asked) or when.day or when.slot or keep)
+    f.wants_return = (asks_return or refused) and not family
+    for pattern in (lx.RETURN, denial.REFUSED_BEFORE, denial.COURIER_REFUSED):
+        says(pattern)
+    f.dispute = f.dispute or (says(lx.BAD_PRODUCT) and not f.wants_return)  # ordered the wrong size: a plain return
     f.return_why = next((why for why, pattern in lx.RETURN_WHY if says(pattern)), None)
     f.cash_ready = says(lx.CASH_READY)
     not_prepaid = says(lx.NOT_PREPAID)
@@ -185,21 +196,6 @@ def _ruling_out_a_day(text: str, when_spans: list[tuple[int, int]]) -> str:
         if any(0 <= m.start() - end <= 4 for _, end in when_spans):
             text = text[: m.start()] + " " * len(m[0]) + text[m.end():]
     return text
-
-
-def is_opt_out(text: str) -> bool:
-    """STOP in any form. A bare "stop" counts; "stop wasting my time" is anger, not an opt-out."""
-    text = mend(norm(text))
-    without = lx.NOT_A_STOP.sub(" ", text)
-    if lx.OPT_OUT.search(without) or _no_more_messages(without):
-        return True
-    return bool(re.match(r"\W*stop\b(?!\s+\w)", without) or re.search(r"(?:^|[.!?,;\n])\s*stop\W*$", without))
-
-
-def _no_more_messages(text: str) -> bool:
-    text = lx.GOT_NO_MESSAGE.sub(" ", text)
-    stops = [m.span() for m in lx.NO_MORE.finditer(text)]
-    return any(min(abs(a - m.end()), abs(m.start() - b)) <= 30 for m in lx.MESSAGE_WORD.finditer(text) for a, b in stops)
 
 
 def _starts_with(pattern: re.Pattern, text: str) -> bool:

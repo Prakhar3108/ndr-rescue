@@ -65,5 +65,10 @@ def words(latin: str = "", hindi: str = "", tamil: str = "") -> re.Pattern:
     return re.compile("|".join(parts))
 
 
+def phrase(pattern: str) -> re.Pattern:
+    """For phrases that mix scripts ("मैंने refuse नहीं किया"): one pattern, whole words in any script. Tamil words may go on."""
+    return re.compile(rf"(?<![a-z0-9\u0900-\u0963\u0970-\u097f\u0b80-\u0bff])(?:{_one_spelling(pattern)})(?![a-z0-9\u0900-\u0963\u0970-\u097f])")
+
+
 def token_list(text: str) -> list[str]:
     return re.findall(r"[a-z0-9']+|[\u0900-\u0963\u0970-\u097f]+|[\u0b80-\u0bff]+", text)

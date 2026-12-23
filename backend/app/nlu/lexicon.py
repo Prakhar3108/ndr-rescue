@@ -30,39 +30,6 @@ NOT_A_NO = words(
     r"नहीं (?:था|थी|थे|मिला|आया|किया)|कोई बात नहीं",
 )
 
-# STOP. Legal: never left to the LLM.
-
-OPT_OUT = words(
-    r"unsubscribe|opt ?-?out|stop ?all|"
-    r"(?:please |pls |plz )?stop (?:it|this|now|please|pls)|"
-    r"stop (?:sending|messaging|texting|contacting|calling|spamming|whatsapp\w*|messages?|msgs?|texts?|bhejna|karo|kar do|all)(?: \w+){0,3}|"
-    r"(?:please |pls |plz )stop|"
-    r"(?:do not|don't|dont|never) (?:ever )?(?:send|message|msg|text|contact|whatsapp|call)(?! (?:the|my) (?:order|parcel|package))(?: \w+){0,3}|"
-    r"(?:remove|take) (?:me|my number)(?: \w+){0,3}|no more (?:messages?|msgs?|texts?|calls)|(?:aur|or|koi) (?:message|msg)s? (?:nahi+n?|mat)(?: \w+)?|leave me alone|(?:message|msg|whatsapp)s? (?:mat|nahi+n?) (?:karo|karna|kare|karein|bhejo|bhejna|bheje|bhejein)|"
-    r"(?:mat|nahi+n?) (?:karo|bhejo|bhejna) (?:message|msg)s?|(?:message|msg)s? (?:bhejna )?(?:band|bandh) (?:karo|kar do|kijiye|kare)|"
-    r"(?:band|bandh) (?:karo|kar do|kijiye) (?:ye |yeh )?(?:message|msg)s?|(?:band|bandh) karo(?: ye| yeh| yaar)?|"
-    r"(?:message|msg)s? (?:anupp?a(?:dh|th|d|t)\w*|venda+m?|vena+m?)|niruth?thu\w*|niruthu\w*",
-    r"स्टॉप|(?:मैसेज|मेसेज|संदेश|मेसेज|व्हाट्सएप) (?:मत|न|नहीं) (?:भेजो|भेजें|भेजिए|भेजना|करो|करें|कीजिए|करना)|"
-    r"(?:मैसेज|मेसेज|संदेश)(?: भेजना)? बंद (?:करो|करें|कीजिए|कर दो|कर दीजिए)|(?:मत|न) (?:भेजो|भेजें) (?:मैसेज|मेसेज|संदेश)|बंद (?:करो|करें|कीजिए)",
-    r"ஸ்டாப்|நிறுத்து|நிறுத்த|(?:மெசேஜ்|செய்தி|மெசேஜ|செய்திகள்|மெசேஜ்கள்)\S* (?:அனுப்பாதீ|அனுப்பாதே|அனுப்ப வேண்டா|வேண்டா|பண்ணாதீ)|அனுப்பாதீர்கள் மெசேஜ்",
-)
-# A wide net on purpose: the word "message" close to any way of saying "no more". Missing a STOP is a legal
-# problem; stopping one message too early only costs a phone call.
-MESSAGE_WORD = words(r"messages?|msgs?|texts?|texting|messaging|whats ?app|notifications?|sms", r"मैसेज|मेसेज|मैसेजेस|संदेश|व्हाट्सएप|एसएमएस", r"மெசேஜ|மெசெஜ|செய்தி|குறுஞ்செய்தி|வாட்ஸ்அப்")
-NO_MORE = words(
-    r"stop\w*|no more|no further|any ?more|enough|don'?t|do not|never|not (?:want|interested)|mat|band|bandh|na (?:kar\w*|bhej\w*)|naa?hi+n? (?:chah?iye?|chaiye|karna|kare\w*|bhej\w*)|quit|cease|block\w*|remove|"
-    r"venda+m?|vena+m|niruth?\w*|anupp?a(?:dh|th|d|t)\w*",
-    r"मत|बंद|न (?:करें|करो|भेजें|भेजो|कीजिए)|नहीं (?:चाहिए|करना|भेजना)|रोक\S*|हटा\S*", r"நிறுத்|வேண்டா|வேணா|அனுப்பாத|பண்ணாத|போதும்|தேவையில்லை")
-GOT_NO_MESSAGE = words(
-    r"(?:message|msg|sms|text)s? (?:nahi+n?|nai) (?:mila|aaya|aya|dekha)|(?:didn't|did not|never|haven't|not) (?:get|got|see|saw|receive|received|read)(?: \w+){0,3}|(?:don't|do not) (?:understand|get|see)(?: \w+){0,3}|why(?: \w+){0,4}",
-    r"(?:मैसेज|मेसेज|संदेश) नहीं (?:मिला|आया|देखा)", r"(?:மெசேஜ|செய்தி)\S* (?:வரவில்லை|வரல|பார்க்கல)")
-# "stop wasting my time" is anger, "stop by tomorrow" is an invitation, "bus stop" is a landmark
-NOT_A_STOP = words(
-    r"stop (?:wast\w+|being|lying|the delivery|delivery|by|at|near|ke|ki|par|pe|playing|irritating|bothering)|"
-    r"(?:bus|metro|auto|next|last|near|the) ?stop|non ?-?stop|don'?t stop|(?:bakwaa?s|natak|drama|mazaa?k|phone|mobile) (?:band|bandh)(?: \w+){0,2}",
-    r"(?:बकवास|नाटक|फोन|मोबाइल) बंद(?: \S+)?",
-)
-
 # Anger
 
 ABUSE = words(
@@ -82,7 +49,7 @@ ABUSE = words(
 RETURN = words(
     r"(?:do not|don't|dont|didn't|didnt|no longer|not) (?:want|need|interested)(?: \w+){0,3}|not interested|"
     r"cancel(?:led|lation)?(?: \w+){0,2}|return(?: it| this| the| kar\w*| order| parcel| back)?(?: \w+)?|take (?:it|this|(?:the|my|your) \w+)? ?back|send (?:it|this|(?:the|my|your) \w+)? ?back|not (?:taking|accepting) (?:it|this)|"
-    r"refus\w+|reject(?: it)?|stop (?:the )?delivery|"
+    r"refus\w+|reject(?: it)?|stop (?:the |this |my |that )?(?:delivery|order|parcel|package|shipment)|"
     r"naa?hi+n? (?:chah?iye?|chaiye|chahie|lena|lunga|lungi|mangta|chahta|chahti)|(?:chah?iye?|chaiye|lena) (?:hi )?naa?hi+n?|"
     r"mat (?:bhejo|lao|laana|lana)|"
     r"wa+pa+s (?:le ?ja\w*|kar\w*|bhej\w*|le lo|le lijiye)|vapas (?:le ?ja\w*|kar\w*|bhej\w*)|lauta (?:do|dijiye)|"
@@ -90,12 +57,6 @@ RETURN = words(
     r"(?:अब )?(?:यह |ये |मुझे )?नहीं (?:चाहिए|लेना|लूंगा|लूंगी)|(?:चाहिए|लेना) (?:ही )?नहीं|रद्द(?: करो| कर दो| कर दीजिए| कीजिए| करें)?|"
     r"कैंसल(?: \S+)?|कैंसिल(?: \S+)?|वापस (?:ले|कर|भेज)\S*(?: \S+)?|लौटा (?:दो|दीजिए)|रिटर्न(?: \S+)?|मत (?:भेजो|भेजिए|लाओ)",
     r"வேண்டாம்|வேணாம்|வேண்டா|ரத்து|கேன்சல்|கேன்சல|திருப்பி|திரும்ப (?:எடு|அனுப்பி விடு)|ரிட்டர்ன்",
-)
-KEEP = words(  # "don't cancel" asks for the opposite of a return
-    r"(?:do not|don't|dont|never|why (?:did you )?) ?(?:cancel|return|send (?:it|this) back|take (?:it|this) back)(?:led)?|"
-    r"(?:cancel|return|wa+pa+s) (?:mat|nahi+n?|na) (?:kar\w*|bhej\w*|le\w*|ho\w*)?|cancel panna(?:dh|th|d)\w*|cancel venda+m?",
-    r"(?:कैंसल|कैंसिल|रद्द|वापस|रिटर्न) (?:मत|न|नहीं)(?: \S+)?",
-    r"(?:ரத்து|கேன்சல்) (?:செய்ய வேண்டா|செய்யாதீ|பண்ணாதீ|பண்ண வேண்டா|வேண்டா)",
 )
 NOT_ORDERED = words(
     r"(?:never|did not|didn't|didnt|haven't|havent|have not|not) (?:order|ordered|placed|place|bought|buy|purchase|purchased)(?: \w+){0,3}|"
@@ -159,10 +120,11 @@ HUMAN = words(
 )
 DISPUTE = words(  # things only a person can settle
     r"already (?:been |was |were )?(?:received|got|have|delivered|handed|collected|came|come|paid|refunded|returned)(?: \w+){0,3}|handed (?:over|it)(?: \w+){0,2}|(?:got|received) (?:it|the (?:order|parcel)) (?:already|yesterday)|(?:order|parcel) (?:mil gaya|mila hai|aa gaya)(?: \w+)?|mil (?:gaya|chuka)(?: \w+)?|"
-    r"(?:payment|paise|paisa)(?: \w+)? (?:kar diya|de diya|ho gaya|de diye|kar chuka)(?: \w+)?|(?:damaged|broken|wrong (?:item|product|size)|defective|tota|toota|expired)(?: \w+)?",
-    r"मिल (?:गया|चुका)(?: \S+)?|(?:पेमेंट|भुगतान|पैसे)(?: \S+)? (?:कर दिया|दे दिए|हो गया|दे दिया)(?: \S+)?|टूटा|खराब (?:सामान|प्रोडक्ट)",
-    r"(?:ஏற்கனவே|ஏற்கெனவே) \S+|வந்துவிட்டது|கிடைத்துவிட்டது|கிடைச்சிருச்சு|பணம் கட்டி|உடைந்த",
+    r"(?:payment|paise|paisa)(?: \w+)? (?:kar diya|de diya|ho gaya|de diye|kar chuka)(?: \w+)?",
+    r"मिल (?:गया|चुका)(?: \S+)?|(?:पेमेंट|भुगतान|पैसे)(?: \S+)? (?:कर दिया|दे दिए|हो गया|दे दिया)(?: \S+)?",
+    r"(?:ஏற்கனவே|ஏற்கெனவே) \S+|வந்துவிட்டது|கிடைத்துவிட்டது|கிடைச்சிருச்சு|பணம் கட்டி",
 )
+BAD_PRODUCT = words(r"(?:damaged|broken|wrong (?:item|product|size)|defective|tota|toota|expired)(?: \w+)?", r"टूटा|खराब (?:सामान|प्रोडक्ट)", r"உடைந்த")
 NO_VISIT = words(  # "nobody came": say sorry, carry on, and count it, because the courier reported an attempt
     r"(?:no ?one|nobody|no body|never|didn't|did not|didnt) (?:came|come|called|call|rang|visited|contacted|reached|knocked)(?: \w+){0,3}|(?:was|were) (?:at )?home(?: \w+){0,3}|"
     r"koi (?:nahi+n?|nai)? ?(?:aaya|aya|call)(?: \w+){0,3}|(?:call|phone) (?:hi )?(?:nahi+n?|nai) (?:kiya|aaya|aya)(?: \w+)?|ghar (?:pe|par) (?:hi )?(?:tha|thi|the)|yaa?rum (?:varala|vara\w*|call)(?: \w+)?|(?:rang|knocked)",

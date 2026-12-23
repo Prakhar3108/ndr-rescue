@@ -27,7 +27,7 @@ from app.nlu.language import detect_language
 from testkit.fake_tms import random_faults
 from testkit.harness import World, world
 
-from . import hard_cases, heldout2_cases, heldout3_cases, heldout_cases
+from . import hard_cases, heldout2_cases, heldout3_cases, heldout4_cases, heldout_cases
 
 ROOT = Path(__file__).resolve().parents[2]
 WRITES = ("REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PAYMENT_LINK_SENT", "RTO_CONFIRMED", "CUSTOMER_OPTED_OUT")
@@ -185,7 +185,7 @@ async def main() -> int:
     parser.add_argument("--faults", action="store_true", help="the TMS fails 40%% of requests, half of them after applying the write")
     parser.add_argument("--repeat", type=int, default=0)
     parser.add_argument("--typos", action="store_true")
-    parser.add_argument("--only", choices=["samples", "hard", "heldout", "heldout2", "heldout3"])
+    parser.add_argument("--only", choices=["samples", "hard", "heldout", "heldout2", "heldout3", "heldout4"])
     parser.add_argument("--no-report", action="store_true")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -196,7 +196,8 @@ async def main() -> int:
 
         llm = LlmReader(settings)
     started, report = time.time(), {"llm": settings.openai_model if llm else "off (local rules only)", "faults": args.faults}
-    sets = {"samples": samples(), "hard": hard_cases.as_dicts(), "heldout": heldout_cases.as_dicts(), "heldout2": heldout2_cases.as_dicts(), "heldout3": heldout3_cases.as_dicts()}
+    sets = {"samples": samples(), "hard": hard_cases.as_dicts(), "heldout": heldout_cases.as_dicts(), "heldout2": heldout2_cases.as_dicts(), "heldout3": heldout3_cases.as_dicts(),
+            "heldout4": heldout4_cases.as_dicts()}
     if args.only:
         sets = {args.only: sets[args.only]}
     if args.repeat:

@@ -11,6 +11,7 @@
 | Held-out set 1 | 59 | **49 (83%)** | 59 |
 | Held-out set 2 | 50 | **41 (82%)** | 50 |
 | Held-out set 3 | 48 | **41 (85%)** | 48 |
+| Held-out set 4 | 86 | **78 (91%)** | 86 |
 
 ¹ 17 of the sample failures and some of the hard ones were a bug in the evaluator: it searched the customer's words for promises too.
 
@@ -21,14 +22,15 @@
 | Test | Result |
 |---|---|
 | Hard and held-out sets, 4 tries each (`--repeat 4`) | 273 of 273 passed all 4 |
-| All 573 conversations with careless typing (`--typos`: a mistake in about 1 in 6 longer Roman-letter words, addresses and STOP left alone) | 559 (97.6%) |
+| The first 573 conversations with careless typing (`--typos`: a mistake in about 1 in 6 longer Roman-letter words, addresses and STOP left alone) | 559 (97.6%) |
 | Random conversations made to break things: 5,000+ messages, SQLite and PostgreSQL | No crash, no double write, no past slot, no message after STOP |
 
 ## How to read this
 
 - **100% on the samples means little.** The 300 contain only 136 different dialogues made from templates.
-- **The honest number is 82 to 85%**: how the rules did on wording they had never seen. After each first run we fixed the causes, so those sets now guard against regressions and no longer measure anything new.
-- Most first-run misses were harmless: the agent asked again. Two were not. "2nd half" was read as the 2nd of the month, and "I don't want to receive any more messages" was not recognised as STOP. The second one led to a deliberately wide net for opt-outs.
+- **The honest numbers are the first runs, 82 to 91%**: how the rules did on wording they had never seen. After each first run we fixed the causes, so those sets now guard against regressions and no longer measure anything new. We wrote both the rules and the sentences, so expect real customers to score lower.
+- Set 4 came after we found that the reader heard "refuse" in "I did **not** refuse" and booked "today" from "nobody came **today**, send it tomorrow". It now asks what a "not" denies ([denial.py](../backend/app/nlu/denial.py)) and whether a day belongs to the story or to the wish ([dates.py](../backend/app/nlu/dates.py)).
+- Most first-run misses were harmless: the agent asked again. Two were not. "2nd half" was read as the 2nd of the month, and "I don't want to receive any more messages" was not recognised as STOP. In set 4 it was "take this number off your list". STOP therefore has its own file and its own tests ([stop.py](../backend/app/nlu/stop.py)).
 - **The LLM is not in these numbers.** It is built and its request is tested against a mocked endpoint, but no live key was used. It is meant for exactly the wording the rules miss.
 
 ## Cost per rescued shipment
