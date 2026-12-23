@@ -17,6 +17,7 @@ from .limiter import RateLimiter
 
 log = logging.getLogger("tms")
 
+BACKGROUND_DEADLINE_S = 600.0
 WRITE_PATHS = {
     "reattempt": "reattempt",
     "address": "address",
@@ -76,6 +77,8 @@ class TmsClient:
         deadline_s: float | None = None,
         on_retry: Callable[[int, str], None] | None = None,
     ) -> dict:
+        if background:  # polling has a small budget and nobody is waiting: let it queue, not give up half way
+            deadline_s = BACKGROUND_DEADLINE_S
         deadline = self._clock() + (deadline_s or (self._read_deadline_s if method == "GET" else self._write_deadline_s))
         headers = {"Authorization": f"Bearer {self.api_key}"}
         if idempotency_key:

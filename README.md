@@ -49,7 +49,7 @@ cd backend && uv sync && uv run uvicorn app.asgi:app
 Open http://localhost:8000. **Try as a customer** creates a failed delivery and opens its chat. **Desk** shows it live.
 
 ```bash
-uv run python -m pytest -n auto          # 99 tests, about a minute
+uv run python -m pytest -n auto          # 100 tests, about a minute
 uv run python -m evals.run               # accuracy report
 uv run python ../scripts/live_check.py --url http://localhost:8000   # against the real sandbox
 ```

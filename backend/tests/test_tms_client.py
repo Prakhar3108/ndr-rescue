@@ -34,6 +34,15 @@ async def test_reads_every_page_of_the_feed():
     assert pages == [(1, 50), (2, 50), (3, 20)]
 
 
+async def test_a_long_feed_is_read_to_the_end_inside_the_polling_budget():
+    """2,000 NDRs are 40 pages at 18 calls a minute. The poller must wait for budget, not stop at page 18."""
+    time, tms = FakeTime(), FakeTms(Clock())
+    for i in range(2000):
+        tms.add(f"A{i}", "CUSTOMER_NOT_REACHABLE")
+    rows = [r["awb"] async for _n, page in client_for(tms, time).open_ndrs() for r in page]
+    assert len(set(rows)) == 2000 and 120 <= time.now < 180
+
+
 async def test_retries_server_errors_with_growing_pauses():
     time = FakeTime()
     tms = FakeTms(Clock(), lambda _r, n: "500" if n <= 3 else None)
