@@ -19,7 +19,7 @@ from ..nlu.text import storable
 from ..pii import hash_phone, mask_phone
 from ..security import Vault
 from ..tms.client import TmsClient, TmsClients, TmsError, tenant_of
-from ..writeback import Ledger, WriteResult
+from ..writeback import Ledger, WriteResult, booking
 from .graph import build_graph
 from .policy import NO_REPLY, OPENING_STAGE, Decision, Facts, Say, _next, _when, after_writes, opening_draft
 from .speak import promise_in, speak
@@ -350,6 +350,8 @@ class AgentService:
                 d["rto"] = True
             d.setdefault("done", [])
             result = await self.ledger.write(ctx.session, ctx.client, ctx.shipment, conv, action, payload, actor=who)
+            if result.status == "held":
+                raise NotAllowed(await self._learn(ctx, result.state))
             if result.status == "confirmed" and not result.duplicate:
                 after = after_writes(Decision([], [], conv.stage, d, "waiting", conv.outcome), [result], ctx.facts())
                 after.say = after.say[:1]  # tell the customer what was done; the person asks the rest
@@ -357,6 +359,19 @@ class AgentService:
                     after.status = conv.status
                 ctx.apply(after)
             return result
+
+    async def _learn(self, ctx: TurnContext, live: dict) -> str:
+        """Somebody changed this shipment outside our console. Take it over, and say so: the next try is a decision, not an accident."""
+        conv, booked = ctx.conversation, booking(live)
+        if live.get("status") == "RTO_CONFIRMED":
+            conv.outcome, what = "rto", "a confirmed return"
+        elif booked:
+            conv.draft = {**conv.draft, "booked": booked}
+            what = f"a delivery booked for {booked['date']}, {booked['slot']}"
+        else:
+            what = f"the status {live.get('status')}"
+        await ctx.session.commit()
+        return f"Nothing was written. The TMS now shows {what}, which was not done from this console. If you still want your change, do it again."
 
     def _desk_turn(self, conversation_id: str):
         service = self
@@ -414,9 +429,7 @@ class AgentService:
                               detail={"reason": ship.reason_code, "remark": ship.courier_remark, "attempt": ship.attempt_no}))
             session.add(Event(shipment_id=ship.id, kind="NDR_RECEIVED", detail={}, actor="tms", created_at=now))
         if state:
-            ship.address = state.get("address") or ship.address
-            ship.payment_mode = state.get("payment_mode") or ship.payment_mode
-            ship.ndr_open = state.get("status") == "NDR"
+            Ledger.mirror(ship, state)
         return ship
 
     async def _context(self, session, conv, ship, client: TmsClient | None = None) -> TurnContext:

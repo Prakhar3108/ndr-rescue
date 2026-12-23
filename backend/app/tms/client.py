@@ -131,8 +131,8 @@ class TmsClient:
             yield page, body["data"]
             page = body.get("next_page")
 
-    async def shipment(self, awb: str, background: bool = False) -> dict:
-        return await self._request("GET", f"/v1/shipments/{awb}", background=background)
+    async def shipment(self, awb: str, background: bool = False, deadline_s: float | None = None) -> dict:
+        return await self._request("GET", f"/v1/shipments/{awb}", background=background, deadline_s=deadline_s)
 
     async def read_back(self, awb: str) -> dict:
         """A quick look at the shipment after a write whose answer we did not get."""
@@ -143,7 +143,12 @@ class TmsClient:
 
     # Writes
 
-    async def write(self, awb: str, action: str, payload: dict, idempotency_key: str, on_retry=None) -> dict:
+    def time_left(self) -> Callable[[], float]:
+        """Looking at a shipment and then writing to it share one time limit, because a customer is waiting."""
+        end = self._clock() + self._write_deadline_s
+        return lambda: max(end - self._clock(), self._read_back_deadline_s)
+
+    async def write(self, awb: str, action: str, payload: dict, idempotency_key: str, on_retry=None, deadline_s: float | None = None) -> dict:
         if not idempotency_key:
             raise ValueError("TMS writes need an idempotency key")
         return await self._request(
@@ -152,6 +157,7 @@ class TmsClient:
             json=payload,
             idempotency_key=idempotency_key,
             on_retry=on_retry,
+            deadline_s=deadline_s,
         )
 
     async def register_webhook(self, url: str) -> dict:

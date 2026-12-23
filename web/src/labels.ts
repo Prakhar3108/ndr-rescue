@@ -26,9 +26,13 @@ const EVENT: Record<string, string> = {
   DELIVERY_FAILED: "Delivery failed", NDR_RECEIVED: "Received from the TMS", CONVERSATION_STARTED: "First message sent", NOT_CONTACTED: "Not contacted",
   CUSTOMER_REPLIED: "Customer replied", UNDERSTOOD: "Assistant read the reply", PINCODE_CHECKED: "Pincode checked", PINCODE_CHECK_FAILED: "Pincode check failed",
   LLM_SKIPPED: "Kept from the AI provider", WRITE_REQUESTED: "Writing to the TMS", WRITE_RETRIED: "TMS failed, retried safely", WRITE_CONFIRMED: "TMS confirmed",
-  WRITE_REJECTED: "TMS refused", WRITE_PENDING: "TMS did not answer, still trying", OUTCOME: "Outcome", REMINDER_SENT: "Reminder sent",
+  WRITE_REJECTED: "TMS refused", WRITE_PENDING: "TMS did not answer, still trying", WRITE_HELD: "Held back, not written", WRITE_NOT_NEEDED: "Already so in the TMS", OUTCOME: "Outcome", REMINDER_SENT: "Reminder sent",
   HANDED_TO_DESK: "Handed to the desk", TAKEN_OVER: "Taken over", RELEASED: "Given back to the assistant", OPTED_OUT: "Customer said STOP",
   NOTE: "Note", CLAIMED_NO_VISIT: "Customer says nobody came",
+};
+export const HELD: Record<string, string> = {
+  BOOKED_ELSEWHERE: "Someone else booked it meanwhile", RETURNED_ELSEWHERE: "Someone else confirmed a return", SLOT_PASSED: "The slot was over before the TMS came back",
+  REPLACED: "The customer chose something else", STATUS_CHANGED: "The shipment has a new status",
 };
 export const eventTitle = (kind: string) => EVENT[kind] ?? kind;
 
@@ -39,7 +43,8 @@ export function eventDetail(kind: string, d: Record<string, unknown>): string {
     case "CONVERSATION_STARTED": return `In ${LANGUAGE[s("language")] ?? s("language")}`;
     case "PINCODE_CHECKED": return d.serviceable ? "We deliver there" : "We do not deliver there";
     case "OUTCOME": return OUTCOME[s("outcome")] ?? s("outcome");
-    case "WRITE_REQUESTED": case "WRITE_CONFIRMED": return describeWrite(s("action"), d);
+    case "WRITE_REQUESTED": case "WRITE_CONFIRMED": case "WRITE_NOT_NEEDED": return describeWrite(s("action"), d);
+    case "WRITE_HELD": return `${ACTION[s("action")]}. ${d.code === "BOOKED_ELSEWHERE" ? `Someone else booked ${day(s("date"))}, ${s("slot")}` : HELD[s("code")] ?? s("code")}`;
     case "WRITE_RETRIED": return `${ACTION[s("action")]}: ${(d.failures as string[]).length} failed ${(d.failures as string[]).length === 1 ? "try" : "tries"}, same key reused`;
     case "WRITE_REJECTED": return `${ACTION[s("action")]}: ${s("code")}`;
     case "WRITE_PENDING": return ACTION[s("action")] ?? "";

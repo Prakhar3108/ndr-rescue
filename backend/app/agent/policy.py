@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from ..clock import MAX_DAYS_AHEAD, SLOTS, SUNDAY, date_problem, nearest_bookable
 from ..nlu.address import city_for, has_house_number, has_street
 from ..nlu.understand import Frame
-from ..writeback import WriteResult
+from ..writeback import WriteResult, booking
 
 ACTIONS = ("reattempt", "address", "prepaid", "rto")
 MAX_MISSES = 3
@@ -170,6 +170,8 @@ def after_writes(before: Decision, results: list[WriteResult], facts: Facts) -> 
     for r in results:
         if r.status == "pending":
             return Decision(say + [Say("write_pending")], [], before.stage, d, "desk", outcome, "TMS did not confirm a write yet")
+        if r.status == "held":
+            return _held(r, d, say, facts, before.stage, outcome)
         if r.status == "rejected":
             return _rejected(r, d, say, facts, before.stage, outcome)
         if r.action not in d["done"]:
@@ -381,6 +383,18 @@ def _after_return(d: dict, f: Frame, lead: list[Say]) -> Decision:
         return _desk(d, "closed", "rto", "Customer wants the parcel after the return was confirmed")
     say = [Say("welcome")] if f.thanks and not f.yes else lead + [Say("already_returning")]
     return Decision(say, [], "closed", d, "done", "rto")
+
+
+def _held(r: WriteResult, d: dict, say: list[Say], facts: Facts, stage: str, outcome: str | None) -> Decision:
+    """We did not write, because the shipment is no longer what the customer was told. Show the new fact, ask again."""
+    if r.code == "BOOKED_ELSEWHERE":
+        d["booked"] = booking(r.state)
+        return _next(d, facts, [*say, Say("booked_meanwhile", _when(d["booked"]))], outcome=outcome)
+    if r.code == "SLOT_PASSED":  # _next() sees that the slot is over and offers the nearest one
+        return _next(d, facts, [*say, Say("slot_missed")], outcome=outcome)
+    if r.code == "RETURNED_ELSEWHERE":
+        return Decision([*say, Say("returned_meanwhile")], [], "closed", d, "desk", "rto", "Customer wants the parcel, but the return was confirmed in the TMS by someone else")
+    return _desk(d, stage, outcome, f"The TMS now shows this shipment as {r.state.get('status')}", say)
 
 
 def _rejected(r: WriteResult, d: dict, say: list[Say], facts: Facts, stage: str, outcome: str | None) -> Decision:

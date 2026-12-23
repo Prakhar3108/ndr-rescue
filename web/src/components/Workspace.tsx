@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Detail, type TmsShipment } from "../api";
-import { LANGUAGE, REASON, SLOTS, bookableDays, day, dayTime, describeWrite, eventDetail, eventTitle, rupees, time } from "../labels";
+import { HELD, LANGUAGE, REASON, SLOTS, bookableDays, day, dayTime, describeWrite, eventDetail, eventTitle, rupees, time } from "../labels";
 import { Problem, State } from "./State";
 
 export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
@@ -224,7 +224,7 @@ function Tms({ s }: { s: Detail }) {
           {s.writes.map((w) => (
             <li key={w.key} className="rounded-md bg-canvas p-2.5">
               <p className="font-medium">{describeWrite(w.action, w.payload)}</p>
-              <p className="text-[13px]">{w.status === "confirmed" ? "✓ Confirmed" : w.status === "pending" ? "… Still trying" : `! Refused: ${w.error}`} · {w.attempts} {w.attempts === 1 ? "try" : "tries"} · by {w.actor}</p>
+              <p className="text-[13px]">{w.status === "confirmed" ? "✓ Confirmed" : w.status === "pending" ? "… Still trying" : w.status === "held" ? `– Not written: ${HELD[w.error ?? ""] ?? w.error}` : `! Refused: ${w.error}`} · {w.attempts} {w.attempts === 1 ? "try" : "tries"} · by {w.actor}</p>
               <p className="mt-0.5 truncate font-mono text-[11px] text-muted" title={w.key}>{w.key}</p>
             </li>
           ))}

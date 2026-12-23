@@ -115,8 +115,9 @@ class WriteIntent(Base):
     awb: Mapped[str] = mapped_column(String(40))
     action: Mapped[str] = mapped_column(String(20))  # reattempt | address | prepaid | rto | opt_out
     payload: Mapped[dict] = mapped_column(default=dict)
+    believed: Mapped[dict] = mapped_column(default=dict)  # booking and return as the customer was last told
     idempotency_key: Mapped[str] = mapped_column(String(120), unique=True)
-    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | confirmed | rejected
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending | confirmed | rejected (by the TMS) | held (by us)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(String(200))
     actor: Mapped[str] = mapped_column(String(80), default="agent")

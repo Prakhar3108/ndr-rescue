@@ -97,9 +97,10 @@ async def decide_next(state: TurnState) -> TurnState:
 async def act(state: TurnState) -> TurnState:
     """Carry out confirmed decisions, one at a time, stopping at the first that does not go through."""
     ctx, decision = state["ctx"], state["decision"]
-    results = []
+    results: list[WriteResult] = []
     for action, payload in decision.writes:
-        result = await ctx.ledger.write(ctx.session, ctx.client, ctx.shipment, ctx.conversation, action, payload)
+        live = results[-1].state if results else None  # the answer to one write is the look before the next
+        result = await ctx.ledger.write(ctx.session, ctx.client, ctx.shipment, ctx.conversation, action, payload, live=live)
         results.append(result)
         if result.status != "confirmed":
             break

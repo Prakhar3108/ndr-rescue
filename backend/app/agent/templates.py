@@ -234,6 +234,25 @@ _T: dict[str, tuple[str, str, str, str]] = {
         "मैंने नोट कर लिया है, पर हमारा सिस्टम अभी धीमा है, इसलिए यह अभी पक्का नहीं हुआ। पक्का होते ही यहाँ मैसेज करेंगे।",
         "குறித்துக்கொண்டேன், ஆனால் எங்கள் சிஸ்டம் மெதுவாக உள்ளது, எனவே இன்னும் உறுதியாகவில்லை. உறுதியானதும் இங்கே தெரிவிப்போம்.",
     ),
+    # The shipment changed while we were talking
+    "booked_meanwhile": (
+        "One thing changed while we were talking: this delivery is now booked for {date}, {slot}.",
+        "Baat karte karte ek cheez badal gayi: yeh delivery ab {date}, {slot} ke liye book hai.",
+        "बात करते-करते एक चीज़ बदल गई: यह डिलीवरी अब {date}, {slot} के लिए बुक है।",
+        "பேசிக்கொண்டிருக்கும்போது ஒன்று மாறியது: இந்த டெலிவரி இப்போது {date}, {slot} பதிவாகியுள்ளது.",
+    ),
+    "returned_meanwhile": (
+        "I have not booked it, because this parcel has just been marked for return to the seller. I am asking our delivery team to check. They will reply to you here.",
+        "Maine ise book nahi kiya, kyunki yeh parcel abhi seller ko return ke liye mark hua hai. Main apni delivery team se check karwa raha hoon. Woh aapko yahin jawab denge.",
+        "मैंने इसे बुक नहीं किया, क्योंकि यह पार्सल अभी विक्रेता को वापसी के लिए मार्क हुआ है। मैं अपनी डिलीवरी टीम से जाँच करवा रहा हूँ। वे आपको यहीं जवाब देंगे।",
+        "இதை நான் பதிவு செய்யவில்லை, ஏனெனில் இந்த பார்சல் இப்போது விற்பனையாளருக்கு திருப்பி அனுப்ப குறிக்கப்பட்டுள்ளது. எங்கள் டெலிவரி குழுவிடம் சரிபார்க்கச் சொல்கிறேன். அவர்கள் இங்கேயே பதிலளிப்பார்கள்.",
+    ),
+    "slot_missed": (
+        "I am sorry: our system was down, and I could not book your delivery in time.",
+        "Maaf kijiye: hamara system band tha, aur main aapki delivery time par book nahi kar paaya.",
+        "माफ़ कीजिए: हमारा सिस्टम बंद था, और मैं आपकी डिलीवरी समय पर बुक नहीं कर पाया।",
+        "மன்னிக்கவும்: எங்கள் சிஸ்டம் இயங்கவில்லை, அதனால் உங்கள் டெலிவரியை சரியான நேரத்தில் பதிவு செய்ய முடியவில்லை.",
+    ),
     # Boundaries
     "no_promise": (
         "I am not able to offer any discount or refund.", "Main koi discount ya refund nahi de sakta.",
