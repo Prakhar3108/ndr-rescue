@@ -30,8 +30,11 @@ class Frame:
     asks_concession: bool = False
     wants_human: bool = False
     dispute: bool = False
+    bad_product: bool = False
     complaint: bool = False
     no_visit: bool = False  # says the courier never came or called
+    keeps_parcel: bool = False  # denies a refusal ("I did not refuse"): no reader may turn this into a return
+    arrived: bool | None = None  # the answer to "did the parcel arrive?"
     return_why: str | None = None
     off_topic: bool = False
     thanks: bool = False
@@ -88,9 +91,10 @@ class Frame:
 
 
 def understand(text: str, today: date, expecting: str | None = None, language: str | None = None) -> Frame:
-    """`expecting` names the address field the agent just asked for, if any."""
+    """`expecting` names the address field the agent just asked for, or "arrival" after asking whether the parcel came."""
     f = Frame(language=detect_language(text, language))
     whole = mend(norm(text))
+    asked_arrival, expecting = expecting == "arrival", None if expecting == "arrival" else expecting
     f.opt_out = is_opt_out(whole)
     f.gave_phone = bool(re.search(r"(?<!\d)(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)", whole))
 
@@ -108,6 +112,8 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
             seen.extend(hits)
         return bool(hits)
 
+    if asked_arrival:
+        f.arrived = False if says(lx.NOT_ARRIVED) else True if says(lx.ARRIVED) else None
     f.off_topic = says(lx.OFF_TOPIC)
     f.abusive = says(lx.ABUSE)
     f.asks_concession = says(lx.CONCESSION)
@@ -123,7 +129,8 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     when = find_when(t, today)
     seen.extend(when.spans or [])
     wishes = _ruling_out_a_day(t, when.spans or [])
-    keep, family = says(denial.KEEP), says(lx.FAMILY_ORDERED)
+    f.keeps_parcel = keep = says(denial.KEEP)
+    family = says(lx.FAMILY_ORDERED)
     wishes = denial.COURIER_REFUSED.sub(" ", denial.KEEP.sub(" ", wishes))
     f.not_ordered = says(lx.NOT_ORDERED, wishes) and not family
     says(lx.NOT_ORDERED)
@@ -134,7 +141,8 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     f.wants_return = (asks_return or refused) and not family
     for pattern in (lx.RETURN, denial.REFUSED_BEFORE, denial.COURIER_REFUSED):
         says(pattern)
-    f.dispute = f.dispute or (says(lx.BAD_PRODUCT) and not f.wants_return)  # ordered the wrong size: a plain return
+    f.bad_product = says(lx.BAD_PRODUCT)
+    f.dispute = f.dispute or (f.bad_product and not f.wants_return)  # ordered the wrong size: a plain return
     f.return_why = next((why for why, pattern in lx.RETURN_WHY if says(pattern)), None)
     f.cash_ready = says(lx.CASH_READY)
     not_prepaid = says(lx.NOT_PREPAID)

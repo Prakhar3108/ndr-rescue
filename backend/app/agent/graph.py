@@ -16,7 +16,7 @@ from ..nlu.understand import Frame, is_opt_out, understand
 from ..pii import PiiLeak, check_egress, mask
 from ..tms.client import TmsError
 from ..writeback import WriteResult
-from .policy import ADDRESS_STAGES, NO_REPLY, Decision, Facts, after_writes, decide, expecting
+from .policy import ADDRESS_STAGES, NO_REPLY, NOT_ARRIVED, Decision, Facts, after_writes, decide, expecting
 
 
 class TurnState(TypedDict, total=False):
@@ -84,12 +84,14 @@ async def decide_next(state: TurnState) -> TurnState:
     conv = ctx.conversation
     if frame.language:
         conv.language = ctx.brand.speaks(frame.language)
-    waits_for_person = conv.status == "desk" and conv.desk_reason != NO_REPLY
+    waits_for_person = conv.status == "desk" and conv.desk_reason not in (NO_REPLY, NOT_ARRIVED)
     if waits_for_person and not (frame.actionable or frame.opt_out):
         return {"silent": True}  # the desk will answer; do not talk over them
     decision = decide(conv.stage, conv.draft, conv.outcome, frame, state["facts"])
     if frame.no_visit:
         ctx.event("CLAIMED_NO_VISIT", {}, actor="customer")
+    if conv.stage == "arrival" and (arrived := decision.draft.get("arrived")) is not None:
+        ctx.event("ARRIVED" if arrived else "NOT_ARRIVED", {}, actor="customer")
     ctx.event("UNDERSTOOD", {**frame.summary(), "next": decision.stage}, actor="agent")
     return {"decision": decision}
 

@@ -96,7 +96,7 @@ async def test_webhook_needs_its_secret(w):
 
 async def test_brand_settings_round_trip(desk):
     w = desk
-    body = {"tone": "formal", "allowed_actions": ["reattempt"], "languages": ["en", "hi"], "contact_from_hour": 9, "contact_until_hour": 20}
+    body = {"tone": "formal", "allowed_actions": ["reattempt"], "languages": ["en", "hi"], "contact_from_hour": 9, "contact_until_hour": 20, "ask_if_arrived": False}
     assert (await w.http.put("/api/brands/Plum", json=body)).status_code == 200
     assert {"brand": "Plum", **body} in (await w.http.get("/api/brands")).json()
     assert (await w.http.put("/api/brands/Plum", json={**body, "tone": "rude"})).status_code == 422

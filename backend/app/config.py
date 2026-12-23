@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     handoff_after_min: int = 60  # after the reminder
     outreach_max_age_h: int = 24  # do not cold-message very old failures automatically
     outreach_batch: int = 25
+    arrival_check_after_h: int = 2  # after a booked slot is over, ask once whether the parcel came
+    holdout_pct: int = 0  # share of fresh failures the assistant leaves to the desk, to measure what it really changes
 
     # Ops console
     ops_password: str = "rescue-demo"

@@ -54,7 +54,6 @@ class DeskWrite(BaseModel):
 class DemoNdr(BaseModel):
     reason_code: Literal["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "COD_NOT_READY", "CUSTOMER_REFUSED"]
     language: Literal["en", "hi", "ta"] | None = None
-    customer_name: Clean = Field("Asha Demo", min_length=1, max_length=60)
 
 
 class Outreach(BaseModel):

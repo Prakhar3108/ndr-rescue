@@ -1,6 +1,6 @@
 """Time in one place, so that tests can move it. Business dates are always IST."""
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -42,6 +42,10 @@ def date_problem(day: date, slot: str | None, now_ist: datetime) -> str | None:
     if day == today and now_ist.hour >= (SLOT_ENDS[slot] if slot else max(SLOT_ENDS.values())):
         return "slot_over"
     return None
+
+
+def slot_end(booked: dict) -> datetime:
+    return datetime.combine(date.fromisoformat(booked["date"]), time(SLOT_ENDS[booked["slot"]]), IST)
 
 
 def nearest_bookable(day: date, slot: str | None, now_ist: datetime) -> date:

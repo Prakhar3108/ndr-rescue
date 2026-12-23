@@ -16,6 +16,7 @@ class BrandSettings(BaseModel):
     languages: list[str] = list(LANGUAGES)
     contact_from_hour: int = Field(8, ge=0, le=23)
     contact_until_hour: int = Field(21, ge=1, le=24)
+    ask_if_arrived: bool = True  # one question after a booked slot
 
     @field_validator("allowed_actions")
     @classmethod

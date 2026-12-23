@@ -6,13 +6,14 @@ from statistics import median
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .agent.policy import NOT_ARRIVED
 from .db import Conversation, Event, LlmCall, Shipment, WriteIntent
 
 FIXED_NOT_BOOKED = ("address_fixed", "prepaid")
 
 
 async def compute(session: AsyncSession, source: str | None = None) -> dict:
-    query = select(Conversation, Shipment.reason_code, Shipment.brand, Shipment.attempted_at, Shipment.address).join(Shipment, Shipment.id == Conversation.shipment_id)
+    query = select(Conversation, Shipment.reason_code, Shipment.brand, Shipment.attempted_at, Shipment.address, Shipment.cod_amount).join(Shipment, Shipment.id == Conversation.shipment_id)
     if source:
         query = query.where(Conversation.source == source)
     rows = [r for r in (await session.execute(query)).all() if r[0].last_agent_at and r[0].outcome not in ("already_booked", "replaced")]
@@ -48,6 +49,11 @@ async def compute(session: AsyncSession, source: str | None = None) -> dict:
         "fixed_waiting_for_slot": sum(1 for c in convs if c.outcome in FIXED_NOT_BOOKED),
         "median_minutes_to_resolve": round(median(minutes), 1) if minutes else None,
         "needs_desk": sum(1 for c in convs if c.status == "desk"),
+        "needs_desk_value": sum(r[5] for r in rows if r[0].status == "desk"),
+        "broken_promises": sum(1 for c in convs if c.desk_reason == NOT_ARRIVED),
+        "arrival": {"asked": sum(1 for c in convs if c.draft.get("asked_arrival")), "yes": sum(1 for c in convs if c.draft.get("arrived") is True),
+                    "no": sum(1 for c in convs if c.draft.get("arrived") is False)},
+        "groups": await _groups(session),
         "with_person": sum(1 for c in convs if c.status == "human"),
         "waiting": sum(1 for c in convs if c.status == "waiting"),
         "outcomes": dict(Counter(c.outcome or "open" for c in convs)),
@@ -64,6 +70,18 @@ async def compute(session: AsyncSession, source: str | None = None) -> dict:
         "writes_retried": sum(1 for w in writes if w.status == "confirmed" and w.attempts > 1),
         "writes_pending": sum(1 for w in writes if w.status == "pending"),
     }
+
+
+async def _groups(session: AsyncSession) -> dict:
+    """Assistant against hold-out. Everyone who was assigned counts, reached or not, or the comparison flatters us."""
+    rows = (await session.execute(select(Shipment.pilot_group, Shipment.tms_status, func.count(Shipment.id)).where(
+        Shipment.pilot_group.is_not(None)).group_by(Shipment.pilot_group, Shipment.tms_status))).all()
+    out = {g: {"shipments": 0, "booked": 0, "returned": 0} for g in ("assistant", "holdout")}
+    for group, status, n in rows:
+        out[group]["shipments"] += n
+        out[group]["booked"] += n * (status == "REATTEMPT_SCHEDULED")
+        out[group]["returned"] += n * (status == "RTO_CONFIRMED")
+    return out
 
 
 def _pct(part: int, whole: int) -> float | None:

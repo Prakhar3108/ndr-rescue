@@ -10,12 +10,12 @@ first. If it is no longer what the customer was told, the write is held and the 
 
 import logging
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .clock import Clock, date_problem
+from .clock import Clock, date_problem, slot_end
 from .db import Conversation, Event, Shipment, WriteIntent, new_id
 from .tms.client import TmsClient, TmsRejected, TmsUnavailable
 
@@ -47,22 +47,24 @@ def applied(action: str, payload: dict, awb: str, state: dict) -> bool:
     return state.get("opted_out") is True
 
 
-def booking(state: dict) -> dict | None:
-    """The delivery the TMS has booked, if any."""
-    return slot_of(state.get("next_attempt")) if state.get("status") == "REATTEMPT_SCHEDULED" else None
+def booking(state: dict, now: datetime | None = None) -> dict | None:
+    """The delivery the TMS has booked, if any. With `now`, only one that is still ahead."""
+    booked = slot_of(state.get("next_attempt")) if state.get("status") == "REATTEMPT_SCHEDULED" else None
+    return None if booked and now and slot_end(booked) <= now else booked
 
 
 def slot_of(d: dict | None) -> dict | None:
     return {"date": d.get("date"), "slot": d.get("slot")} if d else None
 
 
-def changed_elsewhere(action: str, live: dict, believed: dict) -> str | None:
+def changed_elsewhere(action: str, live: dict, believed: dict, now: datetime) -> str | None:
     """Has somebody else changed the shipment since the customer was last told how it stands?"""
     status = live.get("status")
     if status == "RTO_CONFIRMED":
         return None if action == "rto" or believed.get("returned") else "RETURNED_ELSEWHERE"
     if status == "REATTEMPT_SCHEDULED":
-        return "BOOKED_ELSEWHERE" if action in ("reattempt", "rto") and booking(live) != believed.get("booked") else None
+        booked = booking(live, now)
+        return "BOOKED_ELSEWHERE" if action in ("reattempt", "rto") and booked and booked != believed.get("booked") else None
     return None if status == "NDR" else "STATUS_CHANGED"  # delivered, lost, or something we have never seen
 
 
@@ -109,7 +111,7 @@ class Ledger:
                     self.mirror(shipment, live)
                 await session.commit()
                 return WriteResult(action, "confirmed", state=live, duplicate=repeat)
-            if code := changed_elsewhere(action, live, believed):
+            if code := changed_elsewhere(action, live, believed, self.clock.now()):
                 self._held(session, shipment, conversation.id, actor, action, code, live)
                 await session.commit()
                 return WriteResult(action, "held", code, live)
@@ -127,7 +129,7 @@ class Ledger:
             return await self._close(session, shipment, intent, "confirmed", [], None, live)
         code = None
         if intent.action != "opt_out":
-            code = "REPLACED" if replaced else changed_elsewhere(intent.action, live, intent.believed or {})
+            code = "REPLACED" if replaced else changed_elsewhere(intent.action, live, intent.believed or {}, self.clock.now())
             if not code and intent.action == "reattempt" and date_problem(date.fromisoformat(intent.payload["date"]), intent.payload["slot"], self.clock.ist()):
                 code = "SLOT_PASSED"
         if code:
@@ -217,7 +219,7 @@ class Ledger:
         shipment.address = state.get("address") or shipment.address
         shipment.payment_mode = state.get("payment_mode") or shipment.payment_mode
         if state.get("status"):
-            shipment.ndr_open = state["status"] == "NDR"
+            shipment.tms_status, shipment.ndr_open = state["status"], state["status"] == "NDR"
 
     async def _intents(self, session: AsyncSession, shipment_id: str, status: str) -> list[WriteIntent]:
         query = (

@@ -59,6 +59,8 @@ class Shipment(Base):
     address: Mapped[dict] = mapped_column(default=dict)
     items: Mapped[list] = mapped_column(default=list)
     ndr_open: Mapped[bool] = mapped_column(default=True)
+    tms_status: Mapped[str] = mapped_column(String(40), default="NDR")  # as last seen in the TMS
+    pilot_group: Mapped[str | None] = mapped_column(String(10), index=True)  # assistant | holdout, drawn when a fresh failure arrives
     conversation_id: Mapped[str | None] = mapped_column(String(32), index=True)  # the latest one
     created_at: Mapped[datetime]
 
@@ -89,6 +91,7 @@ class Conversation(Base):
     last_agent_at: Mapped[datetime | None]
     reminded_at: Mapped[datetime | None]
     resolved_at: Mapped[datetime | None]
+    slot_over_at: Mapped[datetime | None] = mapped_column(index=True)  # end of the booked slot, until we have asked whether the parcel came
 
 
 class Message(Base):

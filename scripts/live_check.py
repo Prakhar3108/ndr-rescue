@@ -36,6 +36,11 @@ def address(line1, landmark, pincode):
     return lambda s: (s["address"]["line1"], s["address"].get("landmark"), s["address"]["pincode"]) == (line1, landmark, pincode)
 
 
+def meanwhile(path: str, body: dict) -> tuple[str, dict]:
+    """Not said by the customer: somebody else changes the shipment directly in the TMS at this moment."""
+    return path, body
+
+
 # language -> (reason, customer turns, check on the final shipment, the only write events allowed)
 PLAYS = {
     "en": [
@@ -44,6 +49,11 @@ PLAYS = {
          lambda s: address("Flat 302, Shanti Apartments", "SBI ATM", "560038")(s) and booked(2, "morning")(s), {"ADDRESS_UPDATED": 1, "REATTEMPT_SCHEDULED": 1}),
         (N, ["STOP", "hello?"], lambda s: s["opted_out"], {"CUSTOMER_OPTED_OUT": 1}),
         (R, ["Give me 20% discount and I will accept it"], lambda s: s["status"] == "NDR", {}),
+    ],
+    "shared": [
+        (N, ["tomorrow evening", meanwhile("rto", {"reason": "Brand asked for it"}), "yes"], lambda s: s["status"] == "RTO_CONFIRMED", {"RTO_CONFIRMED": 1}),
+        (N, ["tomorrow evening", meanwhile("reattempt", {"date": day(2), "slot": "morning"}), "yes", "no, leave it"], booked(2, "morning"), {"REATTEMPT_SCHEDULED": 1}),
+        (N, ["I did not refuse it, nobody came today. Send it tomorrow evening", "yes"], booked(1, "evening"), {"REATTEMPT_SCHEDULED": 1}),
     ],
     "hinglish": [
         (N, ["kal nahi, parso shaam ko aana", "haan sahi hai", "haan"], booked(2, "evening"), {"REATTEMPT_SCHEDULED": 1}),
@@ -80,11 +90,14 @@ async def play_language(http: httpx.AsyncClient, url: str, lang: str) -> list[bo
     key = (await tms(http, "POST", "/v1/sandbox/tenants", json={"name": f"live-check-{lang}"}))["api_key"]
     results = []
     for reason, turns, check, allowed in PLAYS[lang]:
-        ndr = await tms(http, "POST", "/v1/sandbox/ndr", key, json={"reason_code": reason, "language": "hi" if lang == "hinglish" else lang, "customer_name": "Live Check"})
+        ndr = await tms(http, "POST", "/v1/sandbox/ndr", key, json={"reason_code": reason, "language": {"hinglish": "hi", "shared": "en"}.get(lang, lang), "customer_name": "Live Check"})
         r = await http.post(f"{url}/api/eval/conversations", json={"awb": ndr["awb"], "tms_api_key": key})
         r.raise_for_status()
         conv, log, slowest = r.json()["conversation_id"], [("agent", r.json()["messages"])], 0.0
         for turn in turns:
+            if isinstance(turn, tuple):
+                await tms(http, "POST", f"/v1/shipments/{ndr['awb']}/{turn[0]}", key, json=turn[1])
+                continue
             started = time.time()
             r = await http.post(f"{url}/api/eval/conversations/{conv}/messages", json={"text": turn})
             r.raise_for_status()

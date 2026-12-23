@@ -131,6 +131,15 @@ NO_VISIT = words(  # "nobody came": say sorry, carry on, and count it, because t
     r"कोई (?:नहीं )?(?:आया|कॉल)(?: \S+){0,2}|(?:कॉल|फोन)(?: ही)? नहीं (?:किया|आया)|घर (?:पर|पे)(?: ही)? (?:था|थी|थे)",
     r"யாரும் (?:வரவில்லை|வரல|அழைக்கவில்லை|கூப்பிடல)|(?:கால்|போன்) வரவில்லை|வீட்டில்தான் இரு",
 )
+# Answers to "did the parcel arrive?"
+NOT_ARRIVED = words(
+    r"(?:not|never|nobody|no ?one|nothing|(?:did|has|have|was|is)n'?t)(?: \w+){0,3} (?:got|get|received?|arrived?|came|come|delivered?|reached|here|yet)|(?:did|has|have)n'?t|not yet|still (?:waiting|not|nothing|pending)|where is (?:it|my \w+)|"
+    r"(?:nahi+n?|nhi+|nai)(?: \w+)? (?:aaya|aya|aayi|mila|mili|pahun?cha)|(?:aaya|aya|mila|pahun?cha)(?: \w+)? (?:nahi+n?|nhi+|nai)|abhi (?:tak|bhi)(?: \w+){0,3}|varala\w*|varavill?ai|kidaikk?a(?:la|vill?a)\w*|innum(?: \w+)?",
+    r"नहीं (?:आया|आई|मिला|मिली|पहुंचा)|(?:आया|मिला|पहुंचा)(?: \S+)? नहीं|अभी (?:तक|भी)(?: \S+){0,3}", r"வரல|வரவில்லை|வரவே|கிடைக்கல|கிடைக்கவில்லை|இன்னும்")
+ARRIVED = words(
+    r"(?:got|received|arrived|came|delivered|reached|collected)(?: it| today| yesterday| already| safely)*|mil (?:gaya|gayi|chuka)(?: hai)?|aa (?:gaya|gayi|chuka)(?: hai)?|pahun?ch (?:gaya|gayi)|mila|aaya|le liya|"
+    r"vandh?(?:uduchu|uchu|achu|iduchu|uruchu)|kidaich\w*|vaangit\w*",
+    r"मिल (?:गया|गई|चुका)(?: है)?|आ (?:गया|गई|चुका)(?: है)?|पहुंच (?:गया|गई)|मिला|आया|ले लिया", r"வந்துவிட்டது|வந்துடுச்சு|வந்துருச்சு|வந்துச்சு|வந்தாச்சு|வந்தது|கிடைத்த|கிடைச்ச|கிடைச்சு|வாங்கிட்டேன்")
 TOO_LATE = words(r"too late|(?:very |so )?late(?: delivery)?|delay\w*|der (?:ho gayi|kar di|se)(?: \w+)?|bahut der|itne din|took (?:too|so) long", r"देर(?: \S+){0,2}|इतने दिन", r"தாமத|லேட்")
 # Why people send parcels back. The brand can fix some of these, so the reason goes into the TMS and the numbers.
 RETURN_WHY = (

@@ -1,7 +1,7 @@
 """Optional second reader for messages the rules are unsure about.
 
 The model only labels a masked message. It has no tools and writes no reply. Every outcome is read back
-to the customer before it is written, and the model cannot turn a "no" that the rules saw into a "yes".
+to the customer before it is written, and the model cannot turn a "no" that the rules saw into a "yes", or a denied refusal into a return.
 """
 
 import logging
@@ -37,6 +37,8 @@ Words in [BRACKETS] replace private data.
 
 - day / slot: only what the customer WANTS for the delivery. "kal nahi, parso" is day_after_tomorrow.
   "kal" and "parso" can also mean the past ("kal ghar pe nahi tha"): then day is none.
+- A day that only tells what happened ("nobody came today") or when they are away is none.
+- Ask what a "not" denies. "I did not refuse" and "don't send it back" are deliver_again, not return_parcel or stop_messages.
 - morning is before 12, afternoon 12 to 4, evening after 4. "later" is anything more than 3 days away.
 - stop_messages: wants no more messages at all. Being rude, or "stop wasting my time", is abusive, not stop_messages.
 - return_parcel: does not want the parcel any more. did_not_order: says they never ordered it.
@@ -118,9 +120,10 @@ def merge(rules: Frame, reading: Reading, today: date) -> Frame:
         abusive=rules.abusive or "abusive" in has,
         yes="yes" in has and not rules.no,  # if they disagree it is neither, and we ask again
         no="no" in has and "yes" not in has and not rules.yes,
-        wants_delivery="deliver_again" in has,
-        wants_return="return_parcel" in has or "did_not_order" in has,
-        not_ordered="did_not_order" in has,
+        wants_delivery="deliver_again" in has or rules.keeps_parcel,
+        wants_return=bool(has & {"return_parcel", "did_not_order"}) and not rules.keeps_parcel,
+        not_ordered="did_not_order" in has and not rules.keeps_parcel,
+        arrived=rules.arrived if rules.arrived is not None else True if "already_received_or_paid" in has else False if "nobody_came" in has else None,
         wants_prepaid="pay_online" in has,
         cash_ready="will_pay_cash" in has,
         asks_concession=rules.asks_concession or "wants_discount_or_refund" in has,

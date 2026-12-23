@@ -23,6 +23,7 @@ OPENING_STAGE = {
 }
 NOTE = "Confirmed by customer on chat"
 NO_REPLY = "No reply after one reminder"
+NOT_ARRIVED = "Customer says the booked delivery did not come"
 
 
 @dataclass
@@ -59,7 +60,7 @@ def opening_draft(reason: str) -> dict:
 
 
 def expecting(stage: str) -> str | None:
-    return stage if stage in ADDRESS_STAGES else None
+    return stage if stage in (*ADDRESS_STAGES, "arrival") else None
 
 
 def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts) -> Decision:
@@ -70,6 +71,11 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
         return Decision([Say("opt_out")], [("opt_out", {})], "closed", d, "opted_out", "opted_out")
     if f.wants_human:
         return _desk(d, stage, outcome, "Customer asked for a person")
+    asked_arrival = stage == "arrival"
+    if asked_arrival:
+        if answer := _after_the_slot(d, f, facts, outcome):
+            return answer
+        stage = "booked"
     if f.dispute and not f.has_when:
         return _desk(d, stage, outcome, "Customer says it is already delivered, paid, or damaged")
     if f.abusive and not f.actionable and not (f.yes or f.no or f.asks_concession or f.question):
@@ -88,7 +94,10 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
             return Decision(stage=stage, draft=d, status="done", outcome=outcome)
         stage, outcome = OPENING_STAGE.get(facts.reason, "when"), None
     if d.get("booked") and stage == "booked":
-        return _after_booking(d, f, facts, lead, outcome)
+        after = _after_booking(d, f, facts, lead, outcome)
+        if asked_arrival and after.stage == "booked" and after.status == "done":
+            after.stage = "arrival"  # they asked something else first: our question still stands
+        return after
 
     # Answer to "cancel and return?"
     if d.get("rto"):
@@ -370,6 +379,22 @@ def _after_booking(d: dict, f: Frame, facts: Facts, lead: list[Say], outcome: st
     if f.thanks and not f.yes:
         return Decision([Say("welcome")], [], **base)
     return Decision(lead + [Say("already_booked", _when(booked))], [], **base)
+
+
+def _after_the_slot(d: dict, f: Frame, facts: Facts, outcome: str | None) -> Decision | None:
+    """We asked whether the parcel came. The customer's word is the only delivery result there is."""
+    if f.arrived is False or f.no_visit or (f.no and f.arrived is None):
+        d.update(arrived=False, booked=None, day=None, slot=None, changes=0)  # free to book again
+        if f.day or f.slot:
+            _merge(d, f, facts, "when")
+            return _next(d, facts, [Say("apology")], outcome="not_arrived")
+        return _desk(d, "when", "not_arrived", NOT_ARRIVED, [Say("apology")])
+    if f.arrived or f.yes or f.thanks:
+        d["arrived"] = True
+        if f.bad_product or f.return_why or f.wants_return:
+            return _desk(d, "closed", outcome, "The parcel came, but the customer reports a problem", [Say("apology")])
+        return Decision([Say("arrived_thanks")], [], "closed", d, "done", outcome)
+    return None
 
 
 def _keep_booking(d: dict, lead: list[Say], outcome: str | None) -> Decision:

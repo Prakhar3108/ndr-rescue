@@ -1,0 +1,82 @@
+"""The public demo: open to anyone, but only for its own sandbox shipments."""
+
+import pytest
+
+from app.api import demo
+
+
+@pytest.fixture
+async def d(make_world):
+    demo._starts.clear()
+    async with make_world(demo_mode=True) as running:
+        yield running
+
+
+async def begin(d, reason="CUSTOMER_NOT_REACHABLE"):
+    r = await d.http.post("/api/demo/start", json={"reason_code": reason, "language": "en"})
+    assert r.status_code == 200
+    return r.json()
+
+
+async def say(d, token, text):
+    return (await d.http.post(f"/api/chat/{token}/messages", json={"text": text})).json()["messages"]
+
+
+async def test_a_visitor_can_book_and_see_why_it_was_booked(d):
+    chat = await begin(d)
+    for t in ("kal nahi, parso shaam ko aana", "haan"):
+        await say(d, chat["chat_token"], t)
+    seen = (await d.http.get(f"/api/demo/{chat['chat_token']}")).json()
+    [write] = seen["writes"]
+    assert write["status"] == "confirmed" and write["why"]["asked"] == "kal nahi, parso shaam ko aana" and write["why"]["answer"] == "haan"
+    assert "25 Dec" in write["why"]["read_back"] and seen["booked"]
+    assert (await d.http.get(f"/api/demo/{chat['chat_token']}/tms")).json()["next_attempt"] == {"date": "2026-12-25", "slot": "evening"}
+
+
+async def test_the_drill_loses_one_answer_and_still_books_once(d):
+    chat = await begin(d)
+    await say(d, chat["chat_token"], "tomorrow evening")
+    await d.http.post(f"/api/demo/{chat['chat_token']}/lose-answer")
+    assert "Done" in (await say(d, chat["chat_token"], "yes"))[0]["text"]
+    seen = (await d.http.get(f"/api/demo/{chat['chat_token']}")).json()
+    assert seen["writes"][0]["attempts"] == 2 and not seen["armed"] and any(e["kind"] == "WRITE_RETRIED" for e in seen["timeline"])
+    assert d.tms.events(chat["awb"])["REATTEMPT_SCHEDULED"] == 1
+
+
+async def test_silence_reminds_once_then_hands_over(d):
+    token = (await begin(d))["chat_token"]
+    d.clock.advance(hours=13)  # 23:00: visitors come at any hour
+    kinds = []
+    for _ in range(2):
+        assert (await d.http.post(f"/api/demo/{token}/silence")).status_code == 200
+        kinds = [e["kind"] for e in (await d.http.get(f"/api/demo/{token}")).json()["timeline"]]
+    assert kinds.count("REMINDER_SENT") == 1 and kinds[-1] == "HANDED_TO_DESK"
+    assert (await d.http.post(f"/api/demo/{token}/silence")).status_code == 422
+
+
+async def test_jumping_past_the_slot_asks_whether_it_came(d):
+    token = (await begin(d))["chat_token"]
+    assert (await d.http.post(f"/api/demo/{token}/after-slot")).status_code == 422  # nothing booked yet
+    for t in ("tomorrow evening", "yes"):
+        await say(d, token, t)
+    assert (await d.http.post(f"/api/demo/{token}/after-slot")).status_code == 200
+    assert "arrive" in (await d.http.get(f"/api/chat/{token}")).json()["messages"][-1]["text"]
+
+
+async def test_the_demo_key_opens_nothing_else(d):
+    d.tms.add("REAL1", "CUSTOMER_NOT_REACHABLE", "en")
+    real, _ = await d.agent.start("REAL1", "tms_test_key")
+    for method, path in (("GET", ""), ("GET", "/tms"), ("POST", "/silence"), ("POST", "/lose-answer"), ("POST", "/after-slot")):
+        assert (await d.http.request(method, f"/api/demo/{real.chat_token}{path}")).status_code == 404
+    assert (await d.http.get("/api/shipments")).status_code == 401
+
+
+async def test_many_visitors_cannot_use_up_the_tms(d):
+    for _ in range(demo.STARTS_PER_MINUTE):
+        await begin(d)
+    assert (await d.http.post("/api/demo/start", json={"reason_code": "ADDRESS_ISSUE"})).status_code == 429
+
+
+async def test_without_demo_mode_there_is_no_demo(w):
+    assert (await w.http.post("/api/demo/start", json={"reason_code": "ADDRESS_ISSUE"})).status_code in (404, 405)
+    assert (await w.http.get("/api/login-info")).json() == {"demo": False, "demo_password": None}

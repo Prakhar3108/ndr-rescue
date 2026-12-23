@@ -12,13 +12,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
 from .agent.service import AgentService, NotFound
-from .api import chat, evaluation, ops
+from .api import chat, demo, evaluation, ops
 from .clock import Clock
 from .config import Settings, get_settings
 from .db import create_tables, make_engine, make_sessions
 from .jobs import Jobs
 from .pii import PiiLogFilter, SafeFormatter
 from .tms.client import TmsClients, TmsError
+from .tms.drill import Drill
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 log = logging.getLogger("app")
@@ -52,7 +53,8 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
         state = app.state
         state.settings, state.clock = settings, clock
         state.sessions = make_sessions(engine)
-        state.clients = TmsClients(settings, transport=transport)
+        state.drill = Drill(transport) if settings.demo_mode else None
+        state.clients = TmsClients(settings, transport=state.drill or transport)
         state.agent = AgentService(settings, state.sessions, state.clients, clock, reader)
         state.jobs = Jobs(settings, state.agent)
         if run_jobs:
@@ -72,6 +74,8 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
     app.include_router(ops.public)
     app.include_router(ops.router)
     app.include_router(chat.router)
+    if settings.demo_mode:
+        app.include_router(demo.router)
     if settings.eval_hooks_enabled:
         app.include_router(evaluation.router)
 
@@ -109,7 +113,7 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
             try:
                 if live := await client.ndr(awb, background=True):
                     async with agent.sessions() as session:
-                        await agent.upsert_shipment(session, client.tenant, live)
+                        await agent.upsert_shipment(session, client.tenant, live, pilot=True)
                         await session.commit()
                     await request.app.state.jobs.contact_next(settings.outreach_batch)
             except TmsError as exc:  # polling will find it

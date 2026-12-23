@@ -7,12 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import case, func, or_, select
 
 from .. import metrics
+from ..agent.policy import NOT_ARRIVED
 from ..agent.service import NotAllowed, NotFound
 from ..brands import BrandSettings, brand_settings, save_brand_settings
-from ..db import BrandConfig, Conversation, Event, LlmCall, Message, Shipment, WriteIntent
+from ..db import BrandConfig, Conversation, Event, LlmCall, Message, Shipment
 from ..security import check_password, desk_user, make_token
 from ..tms.client import TmsError
-from .schemas import DemoNdr, DeskWrite, Login, Note, Outreach, TextIn
+from . import views
+from .schemas import DeskWrite, Login, Note, Outreach, TextIn
 
 public = APIRouter(prefix="/api", tags=["login"])
 router = APIRouter(prefix="/api", tags=["ops console"], dependencies=[Depends(desk_user)])
@@ -22,7 +24,7 @@ EVAL_REPORT = Path(__file__).resolve().parents[2] / "evals" / "report.json"
 @public.get("/login-info")
 async def login_info(request: Request) -> dict:
     s = request.app.state.settings
-    return {"demo_password": s.ops_password if s.demo_mode else None}
+    return {"demo": s.demo_mode, "demo_password": s.ops_password if s.demo_mode else None}
 
 
 @public.post("/login")
@@ -58,8 +60,8 @@ async def shipments(request: Request, state: str = "", reason: str = "", languag
         query = query.where(or_(Shipment.awb.ilike(like), Shipment.customer_name.ilike(like)))
     per_page = min(max(per_page, 1), 100)
     order = [Conversation.updated_at.desc().nulls_last(), Shipment.attempted_at.desc()]
-    if state == "desk":  # couriers return a parcel after two or three tries, and a call is worth most on a valuable order
-        order = [case((Shipment.attempt_no >= 2, 0), else_=1), Shipment.cod_amount.desc(), Shipment.attempted_at]
+    if state == "desk":  # a broken promise first; couriers return a parcel after two or three tries; a call is worth most on a valuable order
+        order = [case((Conversation.desk_reason == NOT_ARRIVED, 0), (Shipment.attempt_no >= 2, 1), else_=2), Shipment.cod_amount.desc(), Shipment.attempted_at]
     async with request.app.state.sessions() as session:
         total = await session.scalar(query.with_only_columns(func.count(Shipment.id)))
         rows = (await session.execute(
@@ -74,8 +76,6 @@ async def shipment(shipment_id: str, request: Request) -> dict:
         if ship is None:
             raise HTTPException(404, "No such shipment")
         conv = await session.get(Conversation, ship.conversation_id) if ship.conversation_id else None
-        events = (await session.scalars(select(Event).where(Event.shipment_id == ship.id).order_by(Event.created_at, Event.id))).all()
-        writes = (await session.scalars(select(WriteIntent).where(WriteIntent.shipment_id == ship.id).order_by(WriteIntent.created_at))).all()
         messages, llm = [], []
         if conv:
             messages = (await session.scalars(select(Message).where(Message.conversation_id == conv.id).order_by(Message.id))).all()
@@ -87,9 +87,7 @@ async def shipment(shipment_id: str, request: Request) -> dict:
             "booked": (conv.draft or {}).get("booked") if conv else None,
             "cost_inr": round(conv.llm_cost_inr + conv.message_cost_inr, 4) if conv else 0,
             "messages": [{"id": m.id, "sender": m.sender, "author": m.author, "text": m.text, "at": m.created_at.isoformat()} for m in messages],
-            "timeline": [{"id": e.id, "kind": e.kind, "detail": e.detail, "actor": e.actor, "at": e.created_at.isoformat()} for e in events],
-            "writes": [{"action": w.action, "payload": w.payload, "status": w.status, "attempts": w.attempts, "error": w.error,
-                        "actor": w.actor, "key": w.idempotency_key, "at": w.created_at.isoformat()} for w in writes],
+            **await views.record(session, ship, messages),
             "llm_calls": [{"model": c.model, "sent": c.masked_input, "got": c.output, "ok": c.ok, "cost_inr": c.cost_inr,
                            "ms": c.latency_ms, "at": c.created_at.isoformat()} for c in llm],
         }
@@ -105,7 +103,7 @@ async def tms_view(shipment_id: str, request: Request) -> dict:
     if ship is None:
         raise HTTPException(404, "No such shipment")
     key = state.agent.vault.open(conv.tms_key_enc) if conv else state.settings.tms_api_key
-    return await _tms(state.clients.get(key).shipment(ship.awb))
+    return await ask_tms(state.clients.get(key).shipment(ship.awb))
 
 
 @router.post("/shipments/{shipment_id}/contact")
@@ -115,13 +113,15 @@ async def contact(shipment_id: str, request: Request) -> dict:
         ship = await session.get(Shipment, shipment_id)
     if ship is None:
         raise HTTPException(404, "No such shipment")
-    conv, _ = await _tms(state.agent.start(ship.awb, state.settings.tms_api_key))
+    if ship.pilot_group == "holdout":
+        raise HTTPException(422, "This one is in the hold-out group. Call the customer as you do today, so that we can compare.")
+    conv, _ = await ask_tms(state.agent.start(ship.awb, state.settings.tms_api_key))
     return {"conversation_id": conv.id}
 
 
 @router.post("/outreach")
 async def outreach(body: Outreach, request: Request) -> dict:
-    return {"contacted": await _tms(request.app.state.jobs.contact_next(body.limit, manual=True))}
+    return {"contacted": await ask_tms(request.app.state.jobs.contact_next(body.limit, manual=True))}
 
 
 @router.post("/shipments/{shipment_id}/notes")
@@ -168,7 +168,7 @@ async def desk_write(conversation_id: str, body: DeskWrite, request: Request, wh
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     try:
-        r = await _tms(request.app.state.agent.desk_write(conversation_id, who, body.action, payload))
+        r = await ask_tms(request.app.state.agent.desk_write(conversation_id, who, body.action, payload))
     except NotAllowed as exc:
         raise HTTPException(422, str(exc)) from None
     return {"status": r.status, "code": r.code, "duplicate": r.duplicate}
@@ -201,24 +201,13 @@ async def update_brand(brand: str, body: BrandSettings, request: Request, who: s
     return {"brand": brand, **body.model_dump()}
 
 
-@router.post("/demo/ndr")
-async def demo_ndr(body: DemoNdr, request: Request) -> dict:
-    """Create a fresh NDR in the sandbox and open its chat, to try the agent as a customer."""
-    state = request.app.state
-    if not state.settings.tms_api_key:
-        raise HTTPException(503, "TMS_API_KEY is not set")
-    ndr = await _tms(state.clients.get(state.settings.tms_api_key).create_test_ndr(body.reason_code, body.language, body.customer_name))
-    conv, _ = await _tms(state.agent.start(ndr["awb"], state.settings.tms_api_key, source="demo"))
-    return {"chat_token": conv.chat_token, "shipment_id": conv.shipment_id, "awb": ndr["awb"]}
-
-
 def _row(s: Shipment, c: Conversation | None) -> dict:
     return {
         "id": s.id, "awb": s.awb, "brand": s.brand, "reason": s.reason_code, "customer": s.customer_name, "city": (s.address or {}).get("city"),
         "cod_amount": s.cod_amount, "attempt_no": s.attempt_no, "attempted_at": s.attempted_at.isoformat(), "conversation_id": c.id if c else None,
         "status": c.status if c else ("new" if s.ndr_open else "closed"), "outcome": c.outcome if c else None, "stage": c.stage if c else None,
         "language": c.language if c else s.preferred_language, "desk_reason": c.desk_reason if c else None, "assigned_to": c.assigned_to if c else None,
-        "source": c.source if c else "pilot", "updated_at": (c.updated_at if c else s.created_at).isoformat(),
+        "source": c.source if c else "pilot", "group": s.pilot_group, "updated_at": (c.updated_at if c else s.created_at).isoformat(),
         "waiting_since": c.last_customer_at.isoformat() if c and c.last_customer_at else None,
     }
 
@@ -233,7 +222,7 @@ async def _desk(call) -> dict:
     return {"ok": True}
 
 
-async def _tms(call):
+async def ask_tms(call):
     try:
         return await call
     except NotFound as exc:

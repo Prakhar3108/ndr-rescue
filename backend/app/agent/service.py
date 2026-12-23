@@ -1,6 +1,7 @@
 """Runs conversations: opens them, handles each message, reminds, hands over, and lets people take over."""
 
 import asyncio
+import hashlib
 import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -11,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..brands import BrandSettings, brand_settings
-from ..clock import Clock, date_problem
+from ..clock import Clock, date_problem, slot_end
 from ..db import Conversation, Event, Message, OptOut, Shipment, WriteIntent
 from ..nlu.address import city_for
 from ..nlu.language import opening_language
@@ -83,7 +84,7 @@ class TurnContext:
             self.event("OUTCOME", {"outcome": d.outcome})
         conv.stage, conv.draft, conv.status = d.stage, d.draft, d.status
         conv.outcome, conv.desk_reason = d.outcome, d.desk_reason
-        conv.updated_at = now
+        conv.updated_at, conv.slot_over_at = now, _slot_over(conv)
         if d.status in ("done", "opted_out") or d.stage in FINISHED_STAGES:
             conv.resolved_at = conv.resolved_at or now
         else:
@@ -141,11 +142,11 @@ class AgentService:
             conv.status, conv.stage, conv.outcome, conv.resolved_at = "done", "closed", "rto", now
             ctx.event("NOT_CONTACTED", {"why": "Return already confirmed in the TMS"})
         else:
-            booked = state.get("next_attempt") if state.get("status") == "REATTEMPT_SCHEDULED" else None
+            booked = booking(state, now)
             if booked:
                 conv.stage, conv.status = "booked", "done"
                 conv.draft = {**conv.draft, "booked": booked, "day": booked["date"], "slot": booked["slot"], "addr": False}
-                conv.outcome, conv.resolved_at = "already_booked", now
+                conv.outcome, conv.resolved_at, conv.slot_over_at = "already_booked", now, _slot_over(conv)
             ctx.send(self._opening_text(ctx, booked))
             conv.message_cost_inr += self.settings.whatsapp_template_inr
             ctx.event("CONVERSATION_STARTED", {"language": conv.language, "reason": ship.reason_code})
@@ -229,8 +230,8 @@ class AgentService:
             await session.commit()
             return int(done)
 
-    def _remind(self, ctx: TurnContext) -> bool:
-        if not ctx.brand.in_contact_hours(self.clock.ist()):
+    def _remind(self, ctx: TurnContext, any_hour: bool = False) -> bool:
+        if not (any_hour or ctx.brand.in_contact_hours(self.clock.ist())):
             return False
         conv = ctx.conversation
         question = _next(dict(conv.draft), ctx.facts(), [], ask=conv.stage if conv.stage in ("choice", "payment") else None)
@@ -248,6 +249,66 @@ class AgentService:
         conv.status, conv.desk_reason, conv.updated_at = "desk", reason, self.clock.now()
         ctx.event("HANDED_TO_DESK", {"reason": reason})
         return True
+
+    async def ask_if_arrived(self) -> int:
+        """Once a booked slot is over, ask the customer whether the parcel came. The TMS has no delivery event, so
+        nobody else can tell us. One question, never a reminder about it."""
+        due = self.clock.now() - timedelta(hours=self.settings.arrival_check_after_h)
+        async with self.sessions() as session:
+            ids = (await session.scalars(select(Conversation.id).where(Conversation.slot_over_at <= due, Conversation.status == "done").limit(20))).all()
+        asked = 0
+        for conv_id in ids:
+            try:
+                asked += await self._ask_arrival(conv_id)
+            except Exception:  # one bad conversation must not hold up the rest
+                log.exception("arrival question failed conversation=%s", conv_id)
+        return asked
+
+    async def _ask_arrival(self, conv_id: str, any_hour: bool = False) -> bool:
+        lock = self.lock(conv_id)
+        async with lock, self.sessions() as session:
+            conv = await session.get(Conversation, conv_id)
+            if not (conv.slot_over_at and conv.status == "done" and conv.stage == "booked"):  # something happened meanwhile
+                return False
+            ctx = await self._context(session, conv, await session.get(Shipment, conv.shipment_id))
+            if not (any_hour or ctx.brand.in_contact_hours(self.clock.ist())):
+                return False  # tomorrow morning is early enough
+            await session.commit()  # hold no database connection while we ask the TMS
+            live = await ctx.client.shipment(ctx.shipment.awb, background=not any_hour)
+            conv.slot_over_at = None
+            Ledger.mirror(ctx.shipment, live)
+            ask = ctx.brand.ask_if_arrived and booking(live) == conv.draft["booked"]  # otherwise it was moved, returned or failed again
+            if ask:
+                conv.stage, conv.draft = "arrival", {**conv.draft, "asked_arrival": conv.draft["booked"]}
+                ctx.say([Say("ask_arrived")])
+                conv.message_cost_inr += self.settings.whatsapp_template_inr
+                conv.updated_at = self.clock.now()
+                ctx.event("ARRIVAL_ASKED", conv.draft["booked"])
+            await session.commit()
+            return ask
+
+    # The public demo only: nobody should have to wait an hour to see what silence does
+
+    async def demo_silence(self, conv_id: str) -> None:
+        """Let an hour pass without an answer in this one conversation."""
+        lock = self.lock(conv_id)
+        async with lock, self.sessions() as session:
+            conv = await session.get(Conversation, conv_id)
+            if conv.source != "demo" or conv.status != "waiting":
+                raise NotAllowed("The assistant is not waiting for an answer right now.")
+            ctx = await self._context(session, conv, await session.get(Shipment, conv.shipment_id))
+            if conv.reminded_at:
+                self._hand_over(ctx)
+            else:
+                self._remind(ctx, any_hour=True)
+            await session.commit()
+
+    async def demo_after_slot(self, conv_id: str) -> None:
+        """Jump to the time after the booked slot."""
+        async with self.sessions() as session:
+            conv = await session.get(Conversation, conv_id)
+        if conv.source != "demo" or not await self._ask_arrival(conv_id, any_hour=True):
+            raise NotAllowed("Book a delivery first. Then this shows what happens after the slot.")
 
     async def settle_pending(self) -> int:
         """Retry writes whose outcome we never learned, with the same key, and tell the customer."""
@@ -403,7 +464,12 @@ class AgentService:
 
     # Shared helpers
 
-    async def upsert_shipment(self, session: AsyncSession, tenant: str, ndr: dict, state: dict | None = None) -> Shipment:
+    def draw_group(self, awb: str) -> str:
+        """Assistant or hold-out: a fixed lot from the AWB, so nobody can choose and it can be checked later."""
+        return "holdout" if int(hashlib.sha256(awb.encode()).hexdigest(), 16) % 100 < self.settings.holdout_pct else "assistant"
+
+    async def upsert_shipment(self, session: AsyncSession, tenant: str, ndr: dict, state: dict | None = None, pilot: bool = False) -> Shipment:
+        """`pilot` marks failures from the live feed: fresh ones take part in the comparison with the hold-out group."""
         ship: Shipment | None = await session.scalar(select(Shipment).where(Shipment.tenant == tenant, Shipment.awb == ndr["awb"]))
         now = self.clock.now()
         attempted = _parse_time(ndr.get("attempted_at"), now)
@@ -423,7 +489,9 @@ class AgentService:
             ship.customer_name, ship.preferred_language = customer.get("name") or "", customer.get("preferred_language")
             ship.phone_masked = mask_phone(customer.get("phone") or "")
             ship.phone_hash = hash_phone(customer.get("phone") or "", self.settings.app_secret)
-            ship.address, ship.items, ship.ndr_open = ndr.get("address") or {}, ndr.get("items") or [], True
+            ship.address, ship.items, ship.ndr_open, ship.tms_status = ndr.get("address") or {}, ndr.get("items") or [], True, "NDR"
+            if pilot and not ship.pilot_group and attempted >= now - timedelta(hours=self.settings.outreach_max_age_h):
+                ship.pilot_group = self.draw_group(ship.awb)
             await session.flush()
             session.add(Event(shipment_id=ship.id, kind="DELIVERY_FAILED", actor="courier", created_at=attempted,
                               detail={"reason": ship.reason_code, "remark": ship.courier_remark, "attempt": ship.attempt_no}))
@@ -454,6 +522,14 @@ class AgentService:
         scope = self._opt_out_scope(conv, ship)
         if await session.get(OptOut, scope) is None:
             session.add(OptOut(scope=scope, created_at=self.clock.now()))
+
+
+def _slot_over(conv: Conversation) -> datetime | None:
+    """When to ask whether the parcel came. Automated tests are never asked, and nobody is asked twice about one slot."""
+    booked = conv.draft.get("booked")
+    if conv.stage != "booked" or conv.status != "done" or not booked or conv.source == "eval" or booked == conv.draft.get("asked_arrival"):
+        return None
+    return slot_end(booked)
 
 
 def _order_facts(ship: Shipment) -> dict:

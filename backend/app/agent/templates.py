@@ -234,6 +234,12 @@ _T: dict[str, tuple[str, str, str, str]] = {
         "मैंने नोट कर लिया है, पर हमारा सिस्टम अभी धीमा है, इसलिए यह अभी पक्का नहीं हुआ। पक्का होते ही यहाँ मैसेज करेंगे।",
         "குறித்துக்கொண்டேன், ஆனால் எங்கள் சிஸ்டம் மெதுவாக உள்ளது, எனவே இன்னும் உறுதியாகவில்லை. உறுதியானதும் இங்கே தெரிவிப்போம்.",
     ),
+    # After the booked slot
+    "ask_arrived": (
+        "Did your {brand} parcel arrive? Please reply YES or NO.", "Kya aapka {brand} parcel mil gaya? HAAN ya NAHI likhiye.",
+        "क्या आपका {brand} पार्सल मिल गया? हाँ या नहीं लिखिए।", "உங்கள் {brand} பார்சல் கிடைத்ததா? ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.",
+    ),
+    "arrived_thanks": ("Good to hear. Thank you!", "Yeh sunkar achha laga. Dhanyavaad!", "यह सुनकर अच्छा लगा। धन्यवाद!", "மகிழ்ச்சி. நன்றி!"),
     # The shipment changed while we were talking
     "booked_meanwhile": (
         "One thing changed while we were talking: this delivery is now booked for {date}, {slot}.",
