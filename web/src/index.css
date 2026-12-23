@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif;
+  --color-ink: #191919;
+  --color-muted: #5c6468;
+  --color-line: #dfe4e6;
+  --color-canvas: #f3f5f6;
+  --color-brand: #123c4a;
+  --color-brand-soft: #e4eef1;
+  --color-data: #257de0;
+  --color-good: #0aac23;
+  --color-good-text: #006c10;
+  --color-warn: #fbb315;
+  --color-bad: #dc3c3d;
+  --color-chat: #efe9e1;
+  --color-mine: #d6f5cf;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--color-canvas); color: var(--color-ink); font-size: 14px; line-height: 1.45; }
+button:not(:disabled), select, summary { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-data); outline-offset: 2px; }
+
+@layer components {
+  .btn { @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-white px-3 font-medium whitespace-nowrap hover:bg-canvas disabled:opacity-50; }
+  .btn-main { @apply border-brand bg-brand text-white hover:bg-[#0d2d38]; }
+  .field { @apply h-9 w-full rounded-md border border-line bg-white px-2.5 placeholder:text-muted; }
+  .card { @apply rounded-lg border border-line bg-white; }
+  .label { @apply mb-1 block text-[13px] font-medium text-muted; }
+}

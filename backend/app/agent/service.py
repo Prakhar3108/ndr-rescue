@@ -20,7 +20,7 @@ from ..security import Vault
 from ..tms.client import TmsClient, TmsClients, TmsError, tenant_of
 from ..writeback import Ledger, WriteResult
 from .graph import build_graph
-from .policy import NOTE, OPENING_STAGE, Decision, Facts, Say, _next, after_writes, opening_draft
+from .policy import OPENING_STAGE, Decision, Facts, Say, _next, after_writes, opening_draft
 from .speak import promise_in, speak
 
 log = logging.getLogger("agent")
@@ -304,7 +304,7 @@ class AgentService:
                 if problem := date_problem(day, payload["slot"], self.clock.ist()):
                     raise NotAllowed({"sunday": "No deliveries on Sunday.", "too_far": "Only today to 3 days ahead.",
                                       "past": "That date has passed.", "slot_over": "That slot is already over today."}[problem])
-                payload = {**payload, "note": NOTE}
+                payload = {**payload, "note": f"Booked by the NDR desk ({who})"}
                 d.update(day=payload["date"], slot=payload["slot"])
             elif action == "address":
                 pin = await self.clients.pincode(ctx.client.api_key, payload["pincode"])

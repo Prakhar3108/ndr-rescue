@@ -51,7 +51,7 @@ class TmsClient:
         http: httpx.AsyncClient,
         limiter: RateLimiter,
         *,
-        read_deadline_s: float = 45.0,
+        read_deadline_s: float = 65.0,
         write_deadline_s: float = 65.0,
         read_back_deadline_s: float = 8.0,
         sleep=asyncio.sleep,
@@ -134,7 +134,7 @@ class TmsClient:
         return await self._request("GET", f"/v1/shipments/{awb}", deadline_s=self._read_back_deadline_s)
 
     async def pincode(self, pincode: str) -> dict:
-        return await self._request("GET", f"/v1/pincodes/{pincode}", deadline_s=self._read_back_deadline_s * 2)
+        return await self._request("GET", f"/v1/pincodes/{pincode}")
 
     # Writes
 

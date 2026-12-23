@@ -52,6 +52,8 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
         state.jobs = Jobs(settings, state.agent)
         if run_jobs:
             state.jobs.start()
+        if settings.app_secret == Settings.model_fields["app_secret"].default:
+            log.warning("APP_SECRET is not set: anyone could forge a desk sign-in. Set it before going live.")
         log.info("started eval_hooks=%s llm=%s polling=%s", settings.eval_hooks_enabled, reader is not None,
                  run_jobs and settings.poll_enabled and bool(settings.tms_api_key))
         yield

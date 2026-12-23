@@ -1,0 +1,117 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDeferredValue, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { api, type Brand, type Metrics, type Row } from "../api";
+import { Problem, State } from "../components/State";
+import { Workspace } from "../components/Workspace";
+import { LANGUAGE, REASON, ago } from "../labels";
+
+const TABS: { id: string; label: string; count?: (m: Metrics) => number }[] = [
+  { id: "", label: "All" },
+  { id: "desk", label: "Needs the desk", count: (m) => m.needs_desk },
+  { id: "human", label: "Taken over", count: (m) => m.with_person },
+  { id: "waiting", label: "Waiting", count: (m) => m.waiting },
+  { id: "rescheduled", label: "Booked", count: (m) => m.rescued },
+  { id: "rto", label: "Returning", count: (m) => m.outcomes.rto ?? 0 },
+  { id: "new", label: "Not contacted" },
+];
+
+export function Desk() {
+  const { id } = useParams();
+  const go = useNavigate();
+  const [state, setState] = useState("");
+  const [filters, setFilters] = useState({ reason: "", language: "", brand: "", source: "" });
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const q = useDeferredValue(search);
+  const params = new URLSearchParams({ state, q, page: String(page), ...filters });
+
+  const list = useQuery({
+    queryKey: ["shipments", params.toString()], queryFn: () => api<{ total: number; per_page: number; rows: Row[] }>(`/shipments?${params}`),
+    refetchInterval: 4000, placeholderData: keepPreviousData,
+  });
+  const metrics = useQuery({ queryKey: ["metrics", ""], queryFn: () => api<Metrics>("/metrics"), refetchInterval: 8000 });
+  const brands = useQuery({ queryKey: ["brands"], queryFn: () => api<Brand[]>("/brands"), staleTime: 60000 });
+  const client = useQueryClient();
+  const outreach = useMutation({ mutationFn: () => api<{ contacted: number }>("/outreach", { limit: 10 }), onSettled: () => client.invalidateQueries() });
+
+  const set = (patch: Partial<typeof filters>) => { setFilters({ ...filters, ...patch }); setPage(1); };
+  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.per_page)) : 1;
+  const filtered = !!(state || q || Object.values(filters).some(Boolean));
+
+  return (
+    <div className="flex h-full">
+      <section aria-label="Shipments" className={`w-full flex-col border-r border-line bg-white lg:flex lg:w-[370px] lg:shrink-0 ${id ? "hidden" : "flex"}`}>
+        <div className="space-y-2 border-b border-line p-3">
+          <input className="field" type="search" placeholder="Search by AWB or name" aria-label="Search by AWB or name" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <div className="flex flex-wrap gap-1.5">
+            {TABS.map((t) => (
+              <button key={t.id} aria-pressed={state === t.id} onClick={() => { setState(t.id); setPage(1); }}
+                className={`rounded-full border px-2.5 py-1 text-[13px] ${state === t.id ? "border-brand bg-brand text-white" : "border-line hover:bg-canvas"}`}>
+                {t.label}{t.count && metrics.data ? ` ${t.count(metrics.data)}` : ""}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Pick label="Any reason" value={filters.reason} options={REASON} onChange={(reason) => set({ reason })} />
+            <Pick label="Any language" value={filters.language} options={LANGUAGE} onChange={(language) => set({ language })} />
+            <Pick label="Any brand" value={filters.brand} options={Object.fromEntries((brands.data ?? []).map((b) => [b.brand, b.brand]))} onChange={(brand) => set({ brand })} />
+            <Pick label="Any source" value={filters.source} options={{ pilot: "Pilot", demo: "Tried by hand", eval: "Automated tests" }} onChange={(source) => set({ source })} />
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {list.error && !list.data ? <Problem error={list.error} retry={() => list.refetch()} /> : null}
+          {list.isPending && <p className="p-6 text-center text-muted">Loading shipments…</p>}
+          {list.data?.rows.length === 0 && (
+            <p className="p-6 text-center text-muted">{filtered ? "No shipments match these filters." : "No failed deliveries yet. They appear here when the TMS reports them."}</p>
+          )}
+          <ul>
+            {list.data?.rows.map((r) => (
+              <li key={r.id}>
+                <button onClick={() => go(`/s/${r.id}`)} aria-current={r.id === id}
+                  className={`block w-full border-b border-line px-3 py-2.5 text-left ${r.id === id ? "bg-brand-soft" : "hover:bg-canvas"}`}>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-semibold">{r.customer}</span>
+                    <span className="shrink-0 text-[13px] text-muted">{ago(r.updated_at)}</span>
+                  </span>
+                  <span className="block truncate text-[13px] text-muted">{r.brand} · {REASON[r.reason] ?? r.reason} · {LANGUAGE[r.language ?? ""] ?? "Language not known"}</span>
+                  <span className="mt-0.5 block truncate text-[13px]"><State row={r} />{r.desk_reason && <span className="text-muted"> · {r.desk_reason}</span>}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <footer className="flex items-center justify-between gap-2 border-t border-line p-2 text-[13px] text-muted">
+          <span>{list.data?.total.toLocaleString("en-IN") ?? "…"} shipments</span>
+          {pages > 1 && (
+            <span className="flex items-center gap-1">
+              <button className="btn h-8 px-2" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
+              {page} of {pages}
+              <button className="btn h-8 px-2" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">›</button>
+            </span>
+          )}
+        </footer>
+        {state === "new" && (
+          <div className="border-t border-line p-2">
+            <button className="btn w-full" disabled={outreach.isPending} onClick={() => outreach.mutate()}>{outreach.isPending ? "Sending…" : "Message the 10 newest"}</button>
+            {outreach.error && <p role="alert" className="mt-1 text-bad">{(outreach.error as Error).message}</p>}
+          </div>
+        )}
+      </section>
+      {id ? <Workspace key={id} id={id} onBack={() => go("/")} /> : (
+        <div className="hidden flex-1 place-items-center p-8 text-center text-muted lg:grid">
+          <p>Pick a shipment to read the conversation.<br />Start with the ones that need the desk.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Pick({ label, value, options, onChange }: { label: string; value: string; options: Record<string, string>; onChange: (v: string) => void }) {
+  return (
+    <select className="field h-8 px-1.5 text-[13px]" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{label}</option>
+      {Object.entries(options).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+    </select>
+  );
+}

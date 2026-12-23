@@ -1,0 +1,30 @@
+# Render blueprint: New > Blueprint > pick this repository, then fill in the two keys it asks for.
+services:
+  - type: web
+    name: ndr-rescue
+    runtime: docker
+    plan: starter # the free plan sleeps after 15 minutes, which stops reminders and slows the first request
+    region: singapore
+    healthCheckPath: /healthz
+    numInstances: 1
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: ndr-rescue-db, property: connectionString }
+      - key: APP_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: EVAL_HOOKS_ENABLED
+        value: "true"
+      - key: DEMO_MODE
+        value: "true"
+      - key: OPS_PASSWORD
+        value: rescue-demo
+      - key: TMS_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+databases:
+  - name: ndr-rescue-db
+    plan: free
+    region: singapore

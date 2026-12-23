@@ -1,0 +1,32 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - name: Tests on SQLite, with all evaluation conversations
+        run: uv run python -m pytest -q -n auto
+      - name: Tests on PostgreSQL
+        run: uv run python -m pytest -q -n auto --ignore tests/test_evaluation.py
+        env: { TEST_POSTGRES_URL: "postgresql://postgres@localhost:5432/postgres" }
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t ndr-rescue .
+      - name: The container starts and serves the console
+        run: |
+          docker run -d -p 8000:8000 --name app ndr-rescue
+          for i in $(seq 1 20); do curl -fs localhost:8000/healthz && break; sleep 1; done
+          curl -fs localhost:8000/ | grep -q "NDR Rescue"

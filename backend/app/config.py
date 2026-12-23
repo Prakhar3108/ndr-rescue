@@ -17,8 +17,8 @@ class Settings(BaseSettings):
     tms_rate_per_minute: int = 30
     tms_background_per_minute: int = 18  # polling may never use more than this
     tms_timeout_s: float = 10.0
-    tms_read_deadline_s: float = 45.0
-    tms_write_deadline_s: float = 65.0  # long enough to sit out one full rate-limit window
+    tms_read_deadline_s: float = 65.0  # both long enough to sit out one full rate-limit window
+    tms_write_deadline_s: float = 65.0
     tms_read_back_deadline_s: float = 8.0  # the customer is already waiting when we check a lost write
 
     # Test hooks for the automated evaluation

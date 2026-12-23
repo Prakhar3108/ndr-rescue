@@ -1,0 +1,70 @@
+export const REASON: Record<string, string> = {
+  CUSTOMER_NOT_REACHABLE: "Not reachable", ADDRESS_ISSUE: "Address problem", FUTURE_DELIVERY_REQUESTED: "Asked for later",
+  COD_NOT_READY: "Cash not ready", CUSTOMER_REFUSED: "Refused",
+};
+export const LANGUAGE: Record<string, string> = { en: "English", hinglish: "Hinglish", hi: "Hindi", ta: "Tamil" };
+export const ACTION: Record<string, string> = { reattempt: "Book delivery", address: "Update address", prepaid: "Switch to online payment", rto: "Return to seller", opt_out: "Stop messages" };
+export const OUTCOME: Record<string, string> = {
+  rescheduled: "Delivery booked", rto: "Returning", opted_out: "Said STOP", closed_politely: "Closed politely", address_fixed: "Address fixed, no slot yet",
+  prepaid: "Paying online, no slot yet", already_booked: "Already booked", replaced: "Replaced", open: "Still open",
+};
+export const SLOTS = ["morning", "afternoon", "evening"];
+
+type Tone = "good" | "warn" | "bad" | "quiet";
+export function stateOf(row: { status: string; outcome: string | null; assigned_to?: string | null }): { text: string; tone: Tone; icon: string } {
+  if (row.status === "desk") return { text: "Needs the desk", tone: "bad", icon: "!" };
+  if (row.status === "human") return { text: row.assigned_to ? `With ${row.assigned_to}` : "With a person", tone: "warn", icon: "●" };
+  if (row.status === "opted_out") return { text: "Said STOP", tone: "quiet", icon: "⊘" };
+  if (row.outcome === "rescheduled" || row.outcome === "already_booked") return { text: "Delivery booked", tone: "good", icon: "✓" };
+  if (row.outcome === "rto") return { text: "Returning", tone: "quiet", icon: "↩" };
+  if (row.status === "waiting") return { text: row.outcome ? OUTCOME[row.outcome] ?? "Waiting" : "Waiting for customer", tone: "quiet", icon: "…" };
+  if (row.status === "new") return { text: "Not contacted", tone: "quiet", icon: "○" };
+  return { text: row.outcome ? OUTCOME[row.outcome] ?? "Closed" : "Closed", tone: "quiet", icon: "–" };
+}
+
+const EVENT: Record<string, string> = {
+  DELIVERY_FAILED: "Delivery failed", NDR_RECEIVED: "Received from the TMS", CONVERSATION_STARTED: "First message sent", NOT_CONTACTED: "Not contacted",
+  CUSTOMER_REPLIED: "Customer replied", UNDERSTOOD: "Assistant read the reply", PINCODE_CHECKED: "Pincode checked", PINCODE_CHECK_FAILED: "Pincode check failed",
+  LLM_SKIPPED: "Kept from the AI provider", WRITE_REQUESTED: "Writing to the TMS", WRITE_RETRIED: "TMS failed, retried safely", WRITE_CONFIRMED: "TMS confirmed",
+  WRITE_REJECTED: "TMS refused", WRITE_PENDING: "TMS did not answer, still trying", OUTCOME: "Outcome", REMINDER_SENT: "Reminder sent",
+  HANDED_TO_DESK: "Handed to the desk", TAKEN_OVER: "Taken over", RELEASED: "Given back to the assistant", OPTED_OUT: "Customer said STOP",
+};
+export const eventTitle = (kind: string) => EVENT[kind] ?? kind;
+
+export function eventDetail(kind: string, d: Record<string, unknown>): string {
+  const s = (k: string) => (d[k] == null ? "" : String(d[k]));
+  switch (kind) {
+    case "DELIVERY_FAILED": return `${REASON[s("reason")] ?? s("reason")}. ${s("remark")}. Attempt ${s("attempt")}`;
+    case "CONVERSATION_STARTED": return `In ${LANGUAGE[s("language")] ?? s("language")}`;
+    case "PINCODE_CHECKED": return d.serviceable ? "We deliver there" : "We do not deliver there";
+    case "OUTCOME": return OUTCOME[s("outcome")] ?? s("outcome");
+    case "WRITE_REQUESTED": case "WRITE_CONFIRMED": return describeWrite(s("action"), d);
+    case "WRITE_RETRIED": return `${ACTION[s("action")]}: ${(d.failures as string[]).length} failed ${(d.failures as string[]).length === 1 ? "try" : "tries"}, same key reused`;
+    case "WRITE_REJECTED": return `${ACTION[s("action")]}: ${s("code")}`;
+    case "WRITE_PENDING": return ACTION[s("action")] ?? "";
+    case "UNDERSTOOD": return Object.entries(d).filter(([k, v]) => v && k !== "next").map(([k, v]) => (v === true ? k.replaceAll("_", " ") : Array.isArray(v) ? `gave ${v.join(", ")}` : String(v))).join(" · ") || "Nothing usable";
+    default: return s("reason") || s("why");
+  }
+}
+export function describeWrite(action: string, p: Record<string, unknown>): string {
+  if (action === "reattempt") return `Delivery on ${day(String(p.date))}, ${p.slot}`;
+  if (action === "address") return `Address: ${[p.line1, p.landmark, p.pincode].filter(Boolean).join(", ")}`;
+  return ACTION[action] ?? action;
+}
+
+export const rupees = (n: number, digits = 0) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+export const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+export const dayTime = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+export const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+export function ago(iso: string): string {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return m < 1 ? "now" : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
+}
+export function minutes(m: number): string {
+  return m < 1 ? "under 1 min" : m < 90 ? `${Math.round(m)} min` : `${(m / 60).toFixed(1)} h`;
+}
+/** Today to 3 days ahead in IST, without Sundays: what the TMS accepts. */
+export function bookableDays(): string[] {
+  const ist = new Date(Date.now() + 330 * 60000);
+  return [0, 1, 2, 3].map((i) => new Date(ist.getTime() + i * 86400000)).filter((d) => d.getUTCDay() !== 0).map((d) => d.toISOString().slice(0, 10));
+}

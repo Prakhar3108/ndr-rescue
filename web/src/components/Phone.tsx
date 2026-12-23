@@ -1,0 +1,64 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { api, type ChatView } from "../api";
+import { time } from "../labels";
+
+/** The customer's screen. WhatsApp-like on purpose: that is the channel this stands in for. */
+export function Phone({ token }: { token: string }) {
+  const client = useQueryClient();
+  const chat = useQuery({ queryKey: ["chat", token], queryFn: () => api<ChatView>(`/chat/${token}`), refetchInterval: 2500 });
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const count = (chat.data?.messages.length ?? 0) + (sending ? 1 : 0);
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [count]);
+
+  async function send() {
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(body);
+    setText("");
+    setError("");
+    try {
+      await api(`/chat/${token}/messages`, { text: body, client_id: crypto.randomUUID() });
+      await client.invalidateQueries({ queryKey: ["chat", token] });
+    } catch (e) {
+      setError((e as Error).message);
+      setText(body);
+    } finally {
+      setSending(null);
+    }
+  }
+
+  if (chat.error && !chat.data) return <p role="alert" className="p-8 text-center text-bad">{(chat.error as Error).message}</p>;
+  const bubble = "max-w-[85%] rounded-lg px-3 py-2 shadow-sm";
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-chat">
+      <div className="flex items-center gap-3 bg-brand px-4 py-2.5 text-white">
+        <span aria-hidden className="grid size-9 place-items-center rounded-full bg-white/20 font-semibold">D</span>
+        <div><p className="font-semibold">Dellivery</p><p className="text-[13px] text-white/75">{sending ? "typing…" : chat.data ? `About your ${chat.data.brand} order` : " "}</p></div>
+      </div>
+      <div ref={box} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite">
+        {chat.data?.messages.map((m) => (
+          <div key={m.id} className={`flex ${m.from === "me" ? "justify-end" : "justify-start"}`}>
+            <div className={`${bubble} ${m.from === "me" ? "bg-mine" : "bg-white"}`}>
+              <Linked text={m.text} />
+              <p className="mt-0.5 text-right text-[11px] text-muted">{time(m.at)}</p>
+            </div>
+          </div>
+        ))}
+        {sending && <div className="flex justify-end"><div className={`${bubble} bg-mine opacity-70`}><p className="break-words whitespace-pre-wrap">{sending}</p></div></div>}
+      </div>
+      {error && <p role="alert" className="bg-white px-4 py-2 text-bad">{error}</p>}
+      <form className="flex gap-2 bg-canvas p-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        <input className="field h-11 rounded-full px-4 text-base" aria-label="Your message" placeholder="Message" value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} />
+        <button className="btn btn-main h-11 rounded-full px-5" disabled={!text.trim() || !!sending}>Send</button>
+      </form>
+    </div>
+  );
+}
+
+function Linked({ text }: { text: string }) {
+  return <p className="break-words whitespace-pre-wrap">{text.split(/(https?:\/\/\S+)/).map((part, i) => (i % 2 ? <a key={i} className="text-data underline" href={part} target="_blank" rel="noreferrer">{part}</a> : part))}</p>;
+}

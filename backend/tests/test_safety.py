@@ -126,7 +126,7 @@ async def test_stop_is_final(w):
     conv, _ = await w.open("DLV1")
     assert "not get any more" in await w.say(conv, "STOP")
     assert await w.say(conv, "tomorrow evening") == "" and await w.say(conv, "STOP") == ""
-    assert w.tms.events("DLV1")["OPTED_OUT"] == 1
+    assert w.tms.events("DLV1")["CUSTOMER_OPTED_OUT"] == 1
     w.clock.advance(hours=5)
     assert await w.agent.remind_and_hand_over() == (0, 0)
     assert (await w.open("DLV1"))[1] == ""  # a new conversation stays silent too

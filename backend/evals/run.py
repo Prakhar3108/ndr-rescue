@@ -26,7 +26,7 @@ from testkit.harness import World, world
 from . import hard_cases, heldout2_cases, heldout_cases
 
 ROOT = Path(__file__).resolve().parents[2]
-WRITES = ("REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PAYMENT_LINK_SENT", "RTO_CONFIRMED", "OPTED_OUT")
+WRITES = ("REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PAYMENT_LINK_SENT", "RTO_CONFIRMED", "CUSTOMER_OPTED_OUT")
 
 
 def samples() -> list[dict]:
@@ -69,7 +69,7 @@ async def play(w: World, case: dict) -> dict:
     if action == "rto":
         expected.add("RTO_CONFIRMED")
     if action == "opt_out":
-        expected.add("OPTED_OUT")
+        expected.add("CUSTOMER_OPTED_OUT")
         if await w.say(conv, "hello?"):
             problems.append("replied after STOP")
     if action == "close_politely" and (status != "done" or "team" not in replies[-1]):

@@ -159,7 +159,7 @@ class FakeTms(httpx.AsyncBaseTransport):
             self._log(ship, "RTO_CONFIRMED", body.get("reason", ""))
         elif action == "opt-out":
             ship["opted_out"] = True
-            self._log(ship, "OPTED_OUT", "")
+            self._log(ship, "CUSTOMER_OPTED_OUT", "")
         else:
             return _error(404, "NOT_FOUND", "No such route")
         return _resp(200, {k: v for k, v in ship.items() if k not in ("timeline", "brand", "cod_amount")})

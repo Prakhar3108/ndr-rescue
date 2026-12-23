@@ -61,7 +61,7 @@ async def test_gives_up_at_the_deadline_instead_of_hanging():
     time = FakeTime()
     with pytest.raises(TmsUnavailable):
         await client_for(FakeTms(Clock(), lambda *_: "500"), time).shipment("A1")
-    assert time.now <= 46
+    assert time.now <= 66
 
 
 async def test_a_write_without_an_idempotency_key_is_refused():

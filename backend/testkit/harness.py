@@ -1,6 +1,8 @@
 """Run the whole application in memory against the fake TMS. Used by the tests and the evaluation."""
 
 import asyncio
+import os
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -33,6 +35,17 @@ class World:
         return "\n".join(m["text"] for m in r.json()["messages"])
 
 
+async def _fresh_postgres(server: str) -> str:
+    """TEST_POSTGRES_URL=postgresql://user@host/postgres runs every test on its own Postgres database."""
+    import asyncpg
+
+    name = f"test_{uuid.uuid4().hex[:12]}"
+    conn = await asyncpg.connect(server)
+    await conn.execute(f"create database {name}")
+    await conn.close()
+    return server.rsplit("/", 1)[0] + f"/{name}"
+
+
 async def _no_sleep(_seconds: float) -> None:
     await asyncio.sleep(0)
 
@@ -41,6 +54,8 @@ async def _no_sleep(_seconds: float) -> None:
 async def world(db_path, at: datetime = WEDNESDAY, faults=None, llm=None, **overrides):
     clock = FixedClock(at)
     tms = FakeTms(clock, faults)
+    if "database_url" not in overrides and (server := os.environ.get("TEST_POSTGRES_URL")):
+        overrides["database_url"] = await _fresh_postgres(server)
     defaults = {
         "database_url": f"sqlite+aiosqlite:///{db_path}", "eval_hooks_enabled": True, "tms_api_key": KEY, "tms_rate_per_minute": 100_000,
         "tms_background_per_minute": 100_000, "openai_api_key": "", "poll_enabled": False, "webhook_secret": "hook-secret"}
