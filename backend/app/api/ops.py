@@ -144,24 +144,35 @@ async def quick_replies(conversation_id: str, request: Request) -> list[dict]:
 
 # Takeover
 
-@router.post("/conversations/{conversation_id}/takeover")
+async def hands_off_tests(conversation_id: str, request: Request) -> None:
+    """The public demo opens this desk to anyone. Nobody may step into an automated test that is running."""
+    async with request.app.state.sessions() as session:
+        conv = await session.get(Conversation, conversation_id)
+    if conv and conv.source == "eval":
+        raise HTTPException(422, "This is an automated test. You can read it, but not step in.")
+
+
+acting = APIRouter(prefix="/api", tags=["ops console"], dependencies=[Depends(desk_user), Depends(hands_off_tests)])
+
+
+@acting.post("/conversations/{conversation_id}/takeover")
 async def takeover(conversation_id: str, request: Request, who: str = Depends(desk_user)) -> dict:
     return await _desk(request.app.state.agent.take_over(conversation_id, who))
 
 
-@router.post("/conversations/{conversation_id}/release")
+@acting.post("/conversations/{conversation_id}/release")
 async def release(conversation_id: str, request: Request, who: str = Depends(desk_user)) -> dict:
     return await _desk(request.app.state.agent.release(conversation_id, who))
 
 
-@router.post("/conversations/{conversation_id}/messages")
+@acting.post("/conversations/{conversation_id}/messages")
 async def human_message(conversation_id: str, body: TextIn, request: Request, who: str = Depends(desk_user)) -> dict:
     if not body.text.strip():
         raise HTTPException(422, "Empty message")
     return await _desk(request.app.state.agent.human_message(conversation_id, who, body.text))
 
 
-@router.post("/conversations/{conversation_id}/write")
+@acting.post("/conversations/{conversation_id}/write")
 async def desk_write(conversation_id: str, body: DeskWrite, request: Request, who: str = Depends(desk_user)) -> dict:
     try:
         payload = body.payload()

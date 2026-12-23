@@ -73,6 +73,7 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
     app = FastAPI(title="NDR Rescue", version="1.0.0", lifespan=lifespan)
     app.include_router(ops.public)
     app.include_router(ops.router)
+    app.include_router(ops.acting)
     app.include_router(chat.router)
     if settings.demo_mode:
         app.include_router(demo.router)

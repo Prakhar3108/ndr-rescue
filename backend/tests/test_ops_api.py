@@ -36,7 +36,7 @@ async def test_eval_hook_contract(w):
 async def test_a_person_takes_over_and_books(desk):
     w = desk
     w.tms.add("DLV1", "CUSTOMER_NOT_REACHABLE", "hi")
-    conv, _ = await w.open("DLV1")
+    conv = (await w.agent.start("DLV1", KEY))[0].id
     assert (await w.http.post(f"/api/conversations/{conv}/messages", json={"text": "Hello"})).status_code == 422  # take over first
     await w.http.post(f"/api/conversations/{conv}/takeover")
     assert await w.say(conv, "कल शाम") == ""  # the assistant is quiet
@@ -92,6 +92,17 @@ async def test_poll_reads_the_feed_and_respects_age(desk):
 async def test_webhook_needs_its_secret(w):
     assert (await w.http.post("/api/webhooks/tms/wrong", json={"awb": "x"})).status_code == 404
     assert (await w.http.post("/api/webhooks/tms/hook-secret", json={"type": "ndr.created", "data": {"awb": "x"}})).status_code == 202
+
+
+async def test_nobody_can_step_into_a_running_automated_test(desk):
+    """The public demo opens the desk to anyone, and a takeover would silence the assistant in the middle of a test."""
+    w = desk
+    w.tms.add("DLV1", "CUSTOMER_NOT_REACHABLE", "en")
+    conv, _ = await w.open("DLV1")
+    for path, body in (("takeover", {}), ("release", {}), ("messages", {"text": "hi"}), ("write", {"action": "rto"})):
+        r = await w.http.post(f"/api/conversations/{conv}/{path}", json=body)
+        assert r.status_code == 422 and "automated test" in r.json()["detail"]
+    assert "Please check" in await w.say(conv, "tomorrow evening")
 
 
 async def test_brand_settings_round_trip(desk):

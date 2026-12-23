@@ -20,7 +20,7 @@ SLOT = {"date": "2026-12-24", "slot": "evening"}
 
 async def begin(w, reason="CUSTOMER_NOT_REACHABLE", turns=(), awb="DLV1", **kw):
     w.tms.add(awb, reason, "en", **kw)
-    conv, _ = await w.open(awb)
+    conv = (await w.agent.start(awb, KEY))[0].id
     replies = [await w.say(conv, t) for t in turns]
     return conv, replies
 
@@ -238,7 +238,7 @@ async def test_desk_queue_puts_repeat_failures_and_value_first(desk):
 
 async def test_quick_replies_speak_the_customers_language(desk):
     desk.tms.add("DLV1", "CUSTOMER_NOT_REACHABLE", "ta")
-    conv, _ = await desk.open("DLV1")
+    conv = (await desk.agent.start("DLV1", KEY))[0].id
     await desk.http.post(f"/api/conversations/{conv}/takeover")
     replies = (await desk.http.get(f"/api/conversations/{conv}/quick-replies")).json()
     assert len(replies) == 7
