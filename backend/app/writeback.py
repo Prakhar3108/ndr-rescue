@@ -82,20 +82,22 @@ class Ledger:
         payload: dict,
         actor: str = "agent",
         live: dict | None = None,
+        together_with: list[tuple[str, dict]] | None = None,
     ) -> WriteResult:
         """Carry out one confirmed decision. The caller holds the conversation lock.
 
-        `live` is the shipment, if the caller has seen it a moment ago; the answer to one write serves the next."""
+        `live` is the shipment, if the caller has seen it a moment ago; the answer to one write serves the next.
+        `together_with` lists all writes the customer confirmed in the same breath."""
         if action == "opt_out":  # a STOP never waits behind anything, not even a look
             return await self._send(session, client, shipment, await self._save(session, shipment, conversation, action, payload, actor, {}))
 
         believed = {"returned": conversation.outcome == "rto", "booked": slot_of((conversation.draft or {}).get("booked"))}
         for earlier in await self._intents(session, shipment.id, status="pending"):
-            before = await self.settle(session, client, shipment, earlier, replaced=earlier.action == action and _public(earlier.payload) != _public(payload))
+            before = await self.settle(session, client, shipment, earlier, replaced=_replaced(earlier, together_with or [(action, payload)]))
             if before.status == "pending":  # never stack a new write on one we cannot see
                 return WriteResult(action, "pending", "EARLIER_WRITE_PENDING")
-            if before.status == "confirmed":  # our own doing, so not a surprise
-                believed = {"returned": before.action == "rto" or believed["returned"], "booked": booking(before.state) or believed["booked"]}
+            if before.status == "confirmed" and before.action == "reattempt":  # our own booking is no surprise. Our own
+                believed["booked"] = booking(before.state)  # return is: the parcel may be moving, so a person decides
             live = before.state
 
         time_left = client.time_left()
@@ -231,6 +233,13 @@ class Ledger:
 
     def _event(self, session, shipment, conversation_id, actor, kind, detail) -> None:
         session.add(Event(shipment_id=shipment.id, conversation_id=conversation_id, kind=kind, detail=detail, actor=actor, created_at=self.clock.now()))
+
+
+def _replaced(earlier: WriteIntent, wanted: list[tuple[str, dict]]) -> bool:
+    """Has the customer confirmed something else about the same thing since? A slot and a return both say what
+    happens to the parcel, so either one replaces the other."""
+    about = {"reattempt": "parcel", "rto": "parcel"}
+    return any(about.get(a, a) == about.get(earlier.action, earlier.action) and (a, _public(p)) != (earlier.action, _public(earlier.payload)) for a, p in wanted)
 
 
 def _public(payload: dict) -> dict:

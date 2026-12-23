@@ -185,3 +185,60 @@ async def test_two_writes_cost_one_look(w):
     before = len(w.tms.calls)
     await w.say(conv, "yes")
     assert [m for m, _ in w.tms.calls[before:]] == ["GET", "POST", "POST"]
+
+
+async def stuck(w, down, *turns, reason="CUSTOMER_NOT_REACHABLE"):
+    """A decision that was confirmed by the customer, but could not reach the TMS."""
+    conv = await begin(w, *turns, reason=reason)
+    down["now"] = True
+    await w.say(conv, "yes")
+    down["now"] = False
+    return conv
+
+
+async def test_a_stuck_slot_is_dropped_when_slot_and_payment_change_together(outage):
+    world, down = outage
+    async with world as w:
+        conv = await stuck(w, down, "tomorrow evening")
+        for t in ("I want to pay online, and bring it tomorrow morning", "yes"):
+            await w.say(conv, t)
+        events = w.tms.events("DLV1")
+        assert w.tms.ships["DLV1"]["next_attempt"] == THURSDAY_MORNING and events["REATTEMPT_SCHEDULED"] == events["PAYMENT_LINK_SENT"] == 1
+
+
+async def test_a_stuck_booking_is_dropped_when_the_customer_returns_the_parcel(outage):
+    world, down = outage
+    async with world as w:
+        conv = await stuck(w, down, "tomorrow evening")
+        for t in ("cancel it, I don't want it any more", "yes"):
+            await w.say(conv, t)
+        assert w.tms.events("DLV1")["RTO_CONFIRMED"] == 1 and not w.tms.events("DLV1")["REATTEMPT_SCHEDULED"]
+
+
+async def test_a_stuck_return_is_dropped_when_the_customer_wants_it_after_all(outage):
+    world, down = outage
+    async with world as w:
+        conv = await stuck(w, down, "return it", reason="CUSTOMER_REFUSED")
+        for t in ("no wait, bring it tomorrow evening", "yes"):
+            await w.say(conv, t)
+        assert w.tms.ships["DLV1"]["next_attempt"] == THURSDAY_EVENING and not w.tms.events("DLV1")["RTO_CONFIRMED"]
+
+
+async def test_a_return_that_did_go_through_is_not_undone_by_us(make_world):
+    """The return arrived, we never heard back, and the customer changes their mind: the parcel may be moving, so a person decides."""
+    lost = {"now": False}
+
+    def faults(request, _n):
+        if lost["now"]:
+            return "lost_500" if request.method == "POST" else "500" if len(w.tms.calls) > lost["from"] else None
+        return None
+
+    async with make_world(faults=faults, tms_write_deadline_s=0.2, tms_read_back_deadline_s=0.1) as w:
+        conv = await begin(w, "return it", reason="CUSTOMER_REFUSED")
+        lost.update({"now": True, "from": len(w.tms.calls) + 1})
+        await w.say(conv, "yes")
+        lost["now"] = False
+        assert w.tms.ships["DLV1"]["status"] == "RTO_CONFIRMED"
+        for t in ("no wait, bring it tomorrow evening", "yes"):
+            await w.say(conv, t)
+        assert w.tms.ships["DLV1"]["status"] == "RTO_CONFIRMED" and (await load(w, conv)).status == "desk"

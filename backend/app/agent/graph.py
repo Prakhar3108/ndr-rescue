@@ -102,7 +102,7 @@ async def act(state: TurnState) -> TurnState:
     results: list[WriteResult] = []
     for action, payload in decision.writes:
         live = results[-1].state if results else None  # the answer to one write is the look before the next
-        result = await ctx.ledger.write(ctx.session, ctx.client, ctx.shipment, ctx.conversation, action, payload, live=live)
+        result = await ctx.ledger.write(ctx.session, ctx.client, ctx.shipment, ctx.conversation, action, payload, live=live, together_with=decision.writes)
         results.append(result)
         if result.status != "confirmed":
             break
