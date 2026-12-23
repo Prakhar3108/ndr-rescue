@@ -1,5 +1,7 @@
 # NDR Rescue
 
+[![Checks](https://github.com/Prakhar3108/ndr-rescue/actions/workflows/ci.yml/badge.svg)](https://github.com/Prakhar3108/ndr-rescue/actions/workflows/ci.yml)
+
 An agent that saves failed cash-on-delivery orders. It messages the customer on a WhatsApp-style chat in English, Hindi, Hinglish or Tamil, agrees a fix, and writes it to the transport system **exactly once**.
 
 ![The front page: a customer chat, and next to it every step behind it, with a lost TMS answer that was retried safely](docs/demo.jpg)
