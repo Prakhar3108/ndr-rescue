@@ -19,23 +19,23 @@ export function Welcome({ password, onDone }: { password: string; onDone: () => 
   });
   return (
     <div className="min-h-dvh">
-      <div className="bg-brand pb-32 text-white">
-        <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <span className="text-lg"><Logo size={34} /></span>
-          <button className="btn border-white/30 bg-transparent text-white hover:bg-white/10" disabled={enter.isPending} onClick={() => enter.mutate("/")}>Open the desk</button>
+      <div className="bg-brand pb-28 text-white">
+        <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+          <span className="text-lg"><Logo size={32} /></span>
+          <button className="btn border-white/30 bg-transparent text-white hover:bg-white/10" disabled={enter.isPending} onClick={() => enter.mutate("/")}>{enter.isPending ? "Opening…" : "Open the ops desk"}</button>
         </header>
-        <div className="mx-auto max-w-6xl px-4 pt-8 pb-10">
-          <h1 className="max-w-3xl text-4xl leading-[1.1] font-bold text-balance md:text-5xl">A failed delivery is a conversation that never happened.</h1>
-          <p className="mt-4 max-w-2xl text-lg text-white/80">NDR Rescue has that conversation on chat, in the customer's language, and books the result in the courier's system. Be the customer, and watch every step it takes.</p>
+        <div className="mx-auto max-w-6xl px-4 pt-3 pb-6">
+          <h1 className="text-3xl leading-tight font-bold text-balance lg:text-[34px]">A failed delivery is a conversation that never happened.</h1>
+          <p className="mt-1.5 text-lg text-white/80">Play the customer. The assistant answers in your language and books the result in the courier's system.</p>
           {enter.error && <p role="alert" className="mt-3">{(enter.error as Error).message}</p>}
         </div>
       </div>
-      <main className="mx-auto -mt-32 max-w-6xl px-4 pb-10">
+      <main className="mx-auto -mt-28 max-w-6xl px-4 pb-10">
         <Demo deskLink={(id) => enter.mutate(`/s/${id}`)} />
         <dl className="mt-10 grid gap-6 md:grid-cols-3">
           {FACTS.map(([big, text]) => <div key={big} className="border-t-2 border-brand pt-3"><dt className="text-2xl font-bold">{big}</dt><dd className="mt-1 text-muted">{text}</dd></div>)}
         </dl>
-        <p className="mt-10 text-[13px] text-muted">A pilot for Dellivery on sandbox data. Nothing here reaches a real customer or a real courier.</p>
+        <p className="mt-10 text-[13px] text-muted">A pilot for Dellivery on sandbox data. Nothing here reaches a real customer or a real courier. <a className="text-data hover:underline" href="https://github.com/Prakhar3108/ndr-rescue" target="_blank" rel="noreferrer">Code and design notes</a></p>
       </main>
     </div>
   );

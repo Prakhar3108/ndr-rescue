@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Behind, type TmsShipment } from "../api";
 import { REASON, STATUS, day, eventDetail, eventTitle, time } from "../labels";
+import { Dots } from "./English";
 import { Phone } from "./Phone";
 import { REASON_ICON } from "./reasons";
 
@@ -11,67 +13,65 @@ const ANSWERS: Record<string, Record<string, string[]>> = {
   confirm_rto: { en: ["yes", "no, don't send it back"], hinglish: ["haan", "nahi, wapas mat bhejo"], hi: ["हाँ", "नहीं, वापस मत भेजिए"], ta: ["ஆம்", "வேண்டாம், திருப்பி அனுப்பாதீங்க"] },
   arrival: { en: ["yes, got it", "no, nobody came"], hinglish: ["haan mil gaya", "nahi, koi nahi aaya"], hi: ["हाँ, मिल गया", "नहीं, कोई नहीं आया"], ta: ["ஆம், கிடைத்தது", "இல்லை, யாரும் வரவில்லை"] },
 };
-const IDEAS: Record<string, string[]> = {
-  when: ["kal nahi, parso shaam ko aana", "Nobody came today! Send it tomorrow evening", "நாளை காலை வாருங்கள்", "Come on Sunday"],
-  day: ["parso", "நாளை", "Sunday"],
-  slot: ["evening", "subah 10 baje", "மாலை"],
-  address: ["Flat 302, Shanti Apartments, near SBI ATM, 560038", "मकान नंबर 12, गांधी नगर, शिव मंदिर के सामने, 800012"],
-  house: ["Flat 302, Shanti Apartments"], landmark: ["near SBI ATM", "no landmark"], pincode: ["560038", "999999"],
-  payment: ["UPI link bhej do", "पैसे तैयार हैं, कल सुबह आइए"],
-  choice: ["I did not refuse it! Bring it tomorrow evening", "Give me 20% off and I will take it", "Wrong colour, take it back"],
-  change: ["the slot, morning please"], booked: ["thank you!", "Which order is this?", "STOP"],
+const IDEAS: Record<string, [say: string, means?: string][]> = {
+  when: [["Tomorrow evening, please"], ["Come on Sunday"], ["kal nahi, parso shaam ko", "not tomorrow, the evening after"], ["நாளை காலை வாங்க", "come tomorrow morning"]],
+  day: [["parso", "the day after tomorrow"], ["நாளை", "tomorrow"], ["Sunday"]],
+  slot: [["evening"], ["subah 10 baje", "10 in the morning"], ["மாலை", "evening"]],
+  address: [["Flat 302, Shanti Apartments, near SBI ATM, 560038"], ["मकान नंबर 12, गांधी नगर, शिव मंदिर के सामने, 800012", "House 12, Gandhi Nagar, opposite the Shiv temple, 800012"]],
+  house: [["Flat 302, Shanti Apartments"]], landmark: [["near SBI ATM"], ["no landmark"]], pincode: [["560038"], ["999999", "does not exist"]],
+  payment: [["Send me a payment link"], ["UPI link bhej do", "send me a UPI link"], ["पैसे तैयार हैं, कल सुबह आइए", "the cash is ready, come tomorrow morning"]],
+  choice: [["I did not refuse it! Bring it tomorrow evening"], ["Give me 20% off and I will take it"], ["Wrong colour, take it back"]],
+  change: [["the slot, morning please"]], booked: [["Actually, make it the morning"], ["Which order is this?"], ["thank you!"], ["STOP"]],
 };
 const REASONS = [
-  ["CUSTOMER_NOT_REACHABLE", "Nobody opened, phone off"], ["ADDRESS_ISSUE", "The courier did not find it"], ["FUTURE_DELIVERY_REQUESTED", "Wants another day"],
-  ["COD_NOT_READY", "Could pay online instead"], ["CUSTOMER_REFUSED", "Not accepted at the door"],
+  ["CUSTOMER_NOT_REACHABLE", "Nobody opened the door"], ["ADDRESS_ISSUE", "Courier did not find it"], ["FUTURE_DELIVERY_REQUESTED", "Wants another day"],
+  ["COD_NOT_READY", "Could pay online"], ["CUSTOMER_REFUSED", "Not taken at the door"],
 ] as const;
-const LANGUAGES = [["", "Not known"], ["en", "English"], ["hi", "हिंदी"], ["ta", "தமிழ்"]] as const;
+const LANGUAGES = [["en", "English"], ["hi", "हिंदी"], ["ta", "தமிழ்"]] as const;
 const OBVIOUS = ["NDR_RECEIVED", "CUSTOMER_REPLIED", "OUTCOME"]; // the visitor just did it, or the next line says it
 
-/** Play the customer on the left, watch what the system does on the right. */
+/** Tap what went wrong, answer as the customer, and watch what the system does. */
 export function Demo({ deskLink }: { deskLink?: (shipmentId: string) => void }) {
-  const [form, setForm] = useState({ reason_code: "CUSTOMER_NOT_REACHABLE", language: "" });
-  const start = useMutation({ mutationFn: () => api<{ chat_token: string }>("/demo/start", { ...form, language: form.language || null }) });
+  const [pick, setPick] = useState({ reason_code: "", language: "en" });
+  const start = useMutation({ mutationFn: (what: typeof pick) => api<{ chat_token: string }>("/demo/start", what) });
+  const choose = (patch: Partial<typeof pick>) => { const next = { ...pick, ...patch }; setPick(next); if (next.reason_code) start.mutate(next); };
   const token = start.data?.chat_token;
   const behind = useQuery({ queryKey: ["behind", token], enabled: !!token, queryFn: () => api<Behind>(`/demo/${token}`), refetchInterval: 1500 });
-  const { stage = "", language = "en" } = behind.data ?? {};
+  const { stage = "", language = "en", english } = behind.data ?? {};
+  const answers = ANSWERS[stage]?.[language]?.map((say, i) => ({ say, means: language === "en" ? undefined : ANSWERS[stage]!.en![i] }));
   const phone = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (token && window.innerWidth < 1024) phone.current?.scrollIntoView({ block: "start" }); }, [token]);
+  const busy = start.isPending;
+  useEffect(() => { if (busy && window.innerWidth < 1024) phone.current?.scrollIntoView({ block: "start" }); }, [busy]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[256px_minmax(320px,380px)_minmax(0,1fr)]">
-      <form className="card self-start p-4" onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
-        <fieldset>
-          <legend className="mb-2 font-semibold">The delivery failed because</legend>
-          <div className="space-y-1.5">
-            {REASONS.map(([k, what]) => { const Icon = REASON_ICON[k]!; return (
-              <label key={k} className={`flex cursor-pointer items-center gap-3 rounded-lg border px-2.5 py-2 has-focus-visible:outline-2 has-focus-visible:outline-data ${form.reason_code === k ? "border-brand bg-brand-soft" : "border-line hover:bg-canvas"}`}>
-                <input type="radio" name="reason" className="sr-only" checked={form.reason_code === k} onChange={() => setForm({ ...form, reason_code: k })} />
-                <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full ${form.reason_code === k ? "bg-brand text-white" : "bg-canvas text-brand"}`}><Icon size={16} /></span>
-                <span className="leading-tight"><span className="block font-medium">{REASON[k]}</span><span className="text-[13px] text-muted">{what}</span></span>
-              </label>
-            ); })}
-          </div>
-        </fieldset>
-        <fieldset className="mt-4">
-          <legend className="label">Customer's language</legend>
-          <div className="grid grid-cols-2 gap-1.5">
-            {LANGUAGES.map(([k, v]) => <button key={k} type="button" aria-pressed={form.language === k} onClick={() => setForm({ ...form, language: k })} className={`rounded-md border py-1.5 ${form.language === k ? "border-brand bg-brand font-medium text-white" : "border-line hover:bg-canvas"}`}>{v}</button>)}
-          </div>
-        </fieldset>
-        <button className="btn btn-accent mt-4 h-11 w-full text-base" disabled={start.isPending}>{start.isPending ? "Calling the TMS…" : token ? "Start another" : "Start the chat"}</button>
+    <div className="grid gap-4 lg:grid-cols-[264px_minmax(320px,390px)_minmax(0,1fr)]">
+      <section aria-label="Start a chat" className="card self-start p-4">
+        <p className="label">Customer's language</p>
+        <div className="mb-4 grid grid-cols-3 gap-1.5">
+          {LANGUAGES.map(([k, v]) => <button key={k} type="button" aria-pressed={pick.language === k} disabled={busy} onClick={() => choose({ language: k })} className={`rounded-md border py-1 ${pick.language === k ? "border-brand bg-brand font-medium text-white" : "border-line hover:bg-canvas"}`}>{v}</button>)}
+        </div>
+        <h2 className="font-semibold">Why did the delivery fail?</h2>
+        <p className="mb-2 text-[13px] text-muted">{token ? "Tap one to start again." : "Tap one to start the chat."}</p>
+        <div className="space-y-1.5">
+          {REASONS.map(([k, what]) => { const Icon = REASON_ICON[k]!, on = pick.reason_code === k; return (
+            <button key={k} type="button" aria-pressed={on} disabled={busy} onClick={() => choose({ reason_code: k })}
+              className={`group flex w-full items-center gap-3 rounded-lg border px-2.5 py-1.5 text-left ${on ? "border-brand bg-brand-soft" : "border-line hover:border-accent hover:bg-canvas"}`}>
+              <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full ${on ? "bg-brand text-white" : "bg-canvas text-brand"}`}><Icon size={16} /></span>
+              <span className="flex-1 leading-tight"><span className="block font-medium">{REASON[k]}</span><span className="text-[13px] text-muted">{what}</span></span>
+              <ChevronRight aria-hidden size={16} className="text-muted group-hover:text-accent" />
+            </button>
+          ); })}
+        </div>
         {start.error && <p role="alert" className="mt-2 text-bad">{(start.error as Error).message}</p>}
-      </form>
+      </section>
 
-      <div ref={phone} className={`h-[560px] scroll-mt-3 overflow-hidden rounded-xl border border-line bg-chat ${token ? "" : "hidden lg:block"}`}>
-        {token ? <Phone key={token} token={token} ideas={ANSWERS[stage]?.[language] ?? IDEAS[stage] ?? []} /> : (
-          <Example />
-        )}
+      <div ref={phone} className={`h-[560px] scroll-mt-3 overflow-hidden rounded-xl border border-line bg-chat ${FITS} ${token || busy ? "" : "hidden lg:block"}`}>
+        {token ? <Phone key={token} token={token} english={english} ideas={answers ?? IDEAS[stage]?.map(([say, means]) => ({ say, means })) ?? []} /> : busy ? <Connecting /> : <Example />}
       </div>
 
-      <div className="card flex min-w-0 flex-col lg:h-[560px]">
+      <div className={`card flex min-w-0 flex-col ${FITS}`}>
         {token && behind.data ? <BehindTheChat token={token} b={behind.data} deskLink={deskLink} /> : (
-          <div className="p-5">
+          <div className="overflow-y-auto p-5">
             <h2 className="font-semibold">Behind the chat</h2>
             <p className="text-[13px] text-muted">What happens in the example, and what you will see live.</p>
             <ol className="mt-4">
@@ -86,6 +86,16 @@ export function Demo({ deskLink }: { deskLink?: (shipmentId: string) => void }) 
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const FITS = "lg:h-[max(440px,min(600px,calc(100dvh-230px)))]"; // the whole demo fits on a laptop screen, without scrolling
+
+function Connecting() {
+  return (
+    <div role="status" className="grid h-full place-items-center p-8 text-center">
+      <div><Dots /><p className="mt-3 font-medium">A delivery has just failed in the courier's system.</p><p className="mt-1 text-muted">The assistant is writing to the customer…</p></div>
     </div>
   );
 }
@@ -113,7 +123,7 @@ function Example() {
       <div className="flex-1 space-y-2 overflow-hidden p-3">
         {EXAMPLE.map(([who, text]) => <p key={text} className={`w-fit max-w-[85%] rounded-lg px-3 py-2 whitespace-pre-line shadow-sm ${who === "me" ? "ml-auto bg-mine" : "bg-white"}`}>{text}</p>)}
       </div>
-      <p className="bg-canvas px-4 py-3 text-center text-muted">Your turn: press <span className="font-medium text-ink">Start the chat</span> and answer as you like.</p>
+      <p className="bg-canvas px-4 py-3 text-center text-muted">Your turn: <span className="font-medium text-ink">tap a reason on the left</span>, then answer as you like.</p>
     </div>
   );
 }
@@ -131,7 +141,7 @@ function BehindTheChat({ token, b, deskLink }: { token: string; b: Behind; deskL
     <>
       <div className="flex items-baseline justify-between gap-2 border-b border-line px-4 py-2.5">
         <h2 className="font-semibold">Behind the chat</h2>
-        {deskLink ? <button className="text-data hover:underline" onClick={() => deskLink(b.shipment_id)}>Open it on the desk</button> : <span className="text-[13px] text-muted">AWB {b.awb}</span>}
+        {deskLink ? <button className="text-data hover:underline" onClick={() => deskLink(b.shipment_id)}>Open it on the ops desk</button> : <span className="text-[13px] text-muted">AWB {b.awb}</span>}
       </div>
       <ol ref={box} className="max-h-72 min-h-0 flex-1 space-y-1.5 overflow-y-auto p-4 lg:max-h-none" aria-live="polite">
         {b.timeline.filter((e) => !OBVIOUS.includes(e.kind)).map((e) => (
@@ -143,7 +153,7 @@ function BehindTheChat({ token, b, deskLink }: { token: string; b: Behind; deskL
         ))}
       </ol>
       <div className="border-t border-line px-4 py-2.5">
-        <p className="text-[13px] font-medium text-muted">The courier's system says</p>
+        <p className="text-[13px] font-medium text-muted">The courier's system (TMS) says</p>
         {tms.data ? (
           <>
             <p className="font-medium">{STATUS[tms.data.status] ?? tms.data.status}{tms.data.status === "REATTEMPT_SCHEDULED" && tms.data.next_attempt && `: ${day(tms.data.next_attempt.date)}, ${tms.data.next_attempt.slot}`}</p>
@@ -154,11 +164,11 @@ function BehindTheChat({ token, b, deskLink }: { token: string; b: Behind; deskL
       <div className="space-y-1.5 border-t border-line bg-canvas px-4 py-3">
         <p className="text-[13px] font-medium text-muted">Make it harder</p>
         <div className="flex flex-wrap gap-1.5">
-          <button className={`btn h-8 px-2.5 text-[13px] ${b.armed ? "border-bad bg-white text-bad" : ""}`} aria-pressed={b.armed} disabled={make.isPending} onClick={() => make.mutate("lose-answer")}>{b.armed ? "✕ Its next answer will be lost" : "Lose the TMS's next answer"}</button>
+          <button className={`btn h-8 px-2.5 text-[13px] ${b.armed ? "border-bad bg-white text-bad" : ""}`} aria-pressed={b.armed} disabled={make.isPending} onClick={() => make.mutate("lose-answer")}>{b.armed ? "✕ Its next answer will be lost" : "Lose the courier system's next answer"}</button>
           <button className="btn h-8 px-2.5 text-[13px]" disabled={make.isPending || b.status !== "waiting"} onClick={() => make.mutate("silence")}>{b.reminded ? "Stay silent for another hour" : "Stay silent for an hour"}</button>
-          <button className="btn h-8 px-2.5 text-[13px]" disabled={make.isPending || !b.booked} onClick={() => make.mutate("after-slot")}>Jump past the delivery slot</button>
+          <button className="btn h-8 px-2.5 text-[13px]" disabled={make.isPending || !b.booked} onClick={() => make.mutate("after-slot")}>Jump to after the delivery</button>
         </div>
-        <p className="text-[13px] text-muted" role="status">{make.error ? (make.error as Error).message : b.armed ? "Now confirm something. The TMS will do it, but we will not hear back. Watch it recover without booking twice." : "Real couriers' systems fail, and real customers go quiet."}</p>
+        <p className="text-[13px] text-muted" role="status">{make.error ? (make.error as Error).message : b.armed ? "Now confirm something. The courier's system will do it, but we will not hear back. Watch it recover without booking twice." : "Real systems lose answers, and real customers go quiet. Try it."}</p>
       </div>
     </>
   );
