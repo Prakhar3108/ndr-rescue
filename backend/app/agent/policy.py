@@ -117,6 +117,10 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
         d.update(rto=True, rto_reason=_return_reason(f), misses=0)
         return _next(d, facts, lead, outcome=outcome)
 
+    if f.day_too_far or (f.day and date_problem(f.day, None, facts.now) == "too_far"):
+        d["far"] = d.get("far", 0) + 1
+        if d["far"] >= 2:  # we said "3 days at most", and they still cannot: only a person can help
+            return _desk(d, stage, outcome, f"Customer can only take it later than we can book{f': {f.day:%d %b}' if f.day else ''}", lead)
     planned = _plan(d)
     address_agreed = f.address_fine and _new_address(d)  # "yes, that address is correct", about the one we just read back
     pin_trouble = _pin_trouble(d, f, facts)
