@@ -26,4 +26,5 @@ def why(write: WriteIntent, messages: list[Message]) -> dict | None:
         return None
     read_back = next((i for i in reversed(range(answer)) if said[i].sender != "customer"), None)
     asked = next((i for i in reversed(range(read_back or 0)) if said[i].sender == "customer"), None)
-    return {"asked": said[asked].text if asked is not None else None, "read_back": said[read_back].text if read_back is not None else None, "answer": said[answer].text}
+    return {"asked": said[asked].text if asked is not None else None, "read_back": said[read_back].text if read_back is not None else None,
+            "english": said[read_back].english if read_back is not None else None, "answer": said[answer].text}

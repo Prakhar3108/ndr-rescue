@@ -5,7 +5,7 @@ export interface Row {
 }
 export interface Write {
   action: string; payload: Record<string, unknown>; status: string; attempts: number; error: string | null; actor: string; key: string; at: string;
-  why: { asked: string | null; read_back: string | null; answer: string } | null;
+  why: { asked: string | null; read_back: string | null; english: string | null; answer: string } | null;
 }
 export interface TimelineEvent { id: number; kind: string; detail: Record<string, unknown>; actor: string; at: string }
 export interface Behind {
