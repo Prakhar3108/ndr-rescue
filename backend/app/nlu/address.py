@@ -42,9 +42,17 @@ _NEAR = (r"ke (?:bilkul )?(?:paas|pass|pas|saamne|samne|peeche|piche|bagal|bagal
          r"(?:pakkathula|pakkathil|pakkam|arugil|arugile|kitta|ethiril|edhiril|ethirla|pinnadi|pinnaadi|munnadi)|"
          r"के (?:बिल्कुल )?(?:पास|सामने|पीछे|बगल में|बगल|नज़दीक|नजदीक|करीब|निकट)(?: में)?(?: है)?|"
          r"(?:க்கு |ுக்கு )?(?:அருகில்|அருகே|எதிரில்|எதிரே|பக்கத்தில்|பக்கத்துல|பின்னால்|பின்புறம்|முன்னால்|கிட்ட)(?: உள்ளது)?")
+_NEAR = rf"(?:(?:ke |ku |-?k?ku )?(?:opposite|opp)(?: (?:la|side|mein|me))?|{_NEAR})"  # "Kotak Bank ATM opposite"
 _LANDMARK_AFTER = re.compile(rf"^(?P<x>.+?)\s*(?:{_NEAR})\s*$", re.I)
 _LANDMARK_AFTER_LOOSE = re.compile(rf"^(?P<x>.+?)\s+(?:{_NEAR})(?:\s+.*)?$", re.I)
 
+_IS_THE_LANDMARK = re.compile(  # "SBI ATM is the landmark", "Kotak Bank ATM dhaan landmark"
+    r"[\s,]+(?:(?:dhaa?n|thaa?n|is|hi|hai|the|my|our|en|mera|nearest|தான்|ही|है)\s+)*(?:landmark|लैंडमार्क|லேண்ட்மார்க்)(?:\s+(?:dhaa?n|hai|is|है|தான்))*$", re.I)
+_HOUSE_FIRST = re.compile(r"(?:(?:flat|house|plot|door|room|shop|h|d)\b\.?\s*(?:no\b\.?|number\b)?\s*[:#-]?\s*)?[a-z]{0,2}\s?-?\s?\d", re.I)
+_CORRECTED = re.compile(  # "no, 108 Civil Lines is wrong, only Flat 1204 ...": the address starts at the flat
+    r"^.*\b(?:galat(?: hai)?|wrong|hata(?: ?(?:ke|do|kar|dijiye))|remove(?: it)?|nahi+n?)\b[\s,:-]*(?:(?:pls|please|sirf|only|just|bas|it is|its|address|mein|me)\b[\s,:-]*)*"
+    r"(?=(?:flat|house|plot|door|room|shop|h\.? ?no|d\.? ?no)\b)", re.I)
+_AN_HOUR = re.compile(r"\d ?(?:mani|மணி|baje|बजे|am\b|pm\b|o'?clock)", re.I)
 _LEAD = re.compile(
     r"^(?:(?:the |my )?new (?:one|place)\b(?:\s+is)?[\s:.,!-]*|(?:hi+|hello|hey|sorry|sir|madam|bhai|bhaiya|ok(?:ay)?|yes|haan|no(?!\.? ?\d)|actually|please|pls|kindly|and|aur|so|theek hai|thik hai)\b[\s,!.:]*|"
     r"(?:the |my |your )?(?:given |old )?(?:address|pin ?code|house (?:no\.?|number)|flat (?:no\.?|number)|landmark|location)(?: \w+)? (?:is |was )?(?:wrong|incorrect|missing|incomplete|not correct|changed|not complete)\b[\s.:,!-]*|"
@@ -56,7 +64,7 @@ _LEAD = re.compile(
     r"(?:it is|it's|its|it should be|should be|this is)(?: (?:on|in|at))?\b[\s.:,!-]*|"
     r"(?:my |the |our )?(?:house|flat|door|plot|apartment) (?:no\.?|number) (?:is|hai|:)\s*|"
     r"(?:address|pata|pincode|ghar ka (?:number|no)|house number|mugavari)(?: (?:thoda|hi|mein))? (?:galat|missing|adhura|thappu|thavaru|incomplete|maari\w*)(?: (?:hai|tha|likha hai|diya hai|gaya hai))?\b[\s.:,!-]*|"
-    r"(?:(?:mera|meri|humara|sahi|naya|poora|pura|asli|yeh|ye|en|correct|pudhu)\s+)*(?:address|pata|ghar(?! ?(?:no|number|\d))|mugavari)(?:\s+(?:yeh|ye|hai|idhu|dhan|likho|likhiye|likh lo|note karo|note kijiye|:|-))*[\s.:,!-]*|"
+    r"(?:(?:mera|meri|humara|sahi|naya|poora|pura|asli|yeh|ye|en|correct|pudhu)\s+)*(?:address|pata|ghar(?! ?(?:no|number|\d))|mugavari)(?:\s+(?:yeh|ye|mein|me|la|hai|idhu|dhan|likho|likhiye|likh lo|note karo|note kijiye|:|-))*[\s.:,!-]*|"
     r"(?:yeh|ye) hai\b[\s.:,!-]*|"
     r"(?:(?:मेरा|मेरे|हमारा|सही|नया|पूरा|असली|यह|ये)\s+)*(?:पता|एड्रेस)(?:\s+(?:यह|ये|है|गलत|ग़लत|अधूरा|था|:|-))*[\s।.:,!-]*|(?:घर|मकान) का नंबर (?:छूट गया|गलत|नहीं)(?: \S+)?[\s।.:,!-]*|"
     r"(?:माफ़? ?कीजिए|यह है|ये है|हाँ|जी)[\s।.:,!-]*|"
@@ -103,7 +111,7 @@ def parse_address(text: str, expecting: str | None = None) -> AddressParts:
 
     lines, talk = [], []
     for segment in _segments(raw):
-        segment = _strip_lead(segment)
+        segment = _strip_lead(_CORRECTED.sub("", segment))
         if not segment:
             continue
         head, colon, rest = segment.partition(":")  # "Write this down: Block C": what introduces the address is not part of it
@@ -200,20 +208,33 @@ def _strip_lead(segment: str) -> str:
 
 def _split_landmark(segment: str, expecting: str | None) -> tuple[str | None, str | None]:
     """'Flat 3 Rose Villa near SBI ATM' -> ('Flat 3 Rose Villa', 'SBI ATM')"""
+    if _AN_HOUR.search(segment):  # "12 manikku munnadi" is before noon, not in front of a 12
+        return segment, None
+    if named := _IS_THE_LANDMARK.search(segment):
+        segment = segment[: named.start()]
     if m := _LANDMARK_BEFORE.search(segment):
         name = re.sub(r"^(?:add|likh|likho|note|update)(?: (?:karo|kar do|kijiye|lo|do|it|as))*[\s:,-]+", "", m["x"], flags=re.I)
         while (inner := _LANDMARK_BEFORE.match(name)) and inner["x"] != name:  # "Landmark: opposite City Mall"
             name = inner["x"]
         if inner := _LANDMARK_AFTER.match(name):  # "landmark shiv mandir ke paas"
             name = inner["x"]
-        return _clean(segment[: m.start()]) or None, _clean(name) or None
+        return _clean(segment[: m.start()]) or None, _without_city(_clean(name)) or None
     if m := _LANDMARK_AFTER.match(segment) or _LANDMARK_AFTER_LOOSE.match(segment):
         name = _clean(re.sub(r"^(?:landmark|लैंडमार्क|லேண்ட்மார்க்)\s*[:\-]?\s*", "", m["x"], flags=re.I))
-        if HOUSE.match(name) and len(name.split()) > 4:  # no comma: keep the last words as the landmark
+        if _HOUSE_FIRST.match(name) and len(name.split()) > 4:  # no comma: the landmark starts after "Baner Road", or is the last two words
+            cut = max((p.end() for p in PLACE_WORD.finditer(name.lower()) if p.end() < len(name)), default=0)
+            if len(name[:cut].split()) > 2:
+                return name[:cut], name[cut:].strip()
             tokens = name.split()
             return " ".join(tokens[:-2]), " ".join(tokens[-2:])
         return None, name or None
-    return segment, None
+    return (None, _clean(segment) or None) if named else (segment, None)
+
+
+def _without_city(name: str) -> str:
+    """"Shell petrol pump Pune": the city comes from the pincode."""
+    first, _, last = name.rpartition(" ")
+    return first if first and norm(last) in _CITY else name
 
 
 def _is_place(piece: str, expecting: str | None, started: bool) -> bool:
@@ -224,7 +245,7 @@ def _is_place(piece: str, expecting: str | None, started: bool) -> bool:
         return False
     if re.match(r"(?:c/o|s/o|w/o|d/o|care of)\b", n):
         return True
-    if HOUSE.match(piece) and not re.search(r"\b(?:am|pm|baje|days?|din)\b|बजे|மணி", n):
+    if HOUSE.match(piece) and not re.search(r"\b(?:am|pm|baje|days?|din)\b|\bmani|बजे|மணி", n):
         return True
     if re.search(r"(?<![a-z])(?:no|number)\.? ?\d", n):  # "ghar no 118"
         return True
