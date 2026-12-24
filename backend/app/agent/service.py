@@ -21,7 +21,6 @@ from ..pii import hash_phone, mask_phone
 from ..security import Vault
 from ..tms.client import TmsClient, TmsClients, TmsError, tenant_of
 from ..writeback import Ledger, WriteResult, booking, slot_of
-from .graph import build_graph
 from .policy import NO_REPLY, OPENING_STAGE, Decision, Facts, Say, _next, _when, after_writes, opening_draft
 from .speak import promise_in, speak
 
@@ -92,11 +91,29 @@ class TurnContext:
         self.say(d.say)
 
 
+def _load_graph():
+    from .graph import build_graph
+
+    return build_graph()
+
+
 class AgentService:
     def __init__(self, settings, sessions: async_sessionmaker, clients: TmsClients, clock: Clock, llm=None):
         self.settings, self.sessions, self.clients, self.clock, self.llm = settings, sessions, clients, clock, llm
-        self.ledger, self.vault, self.graph = Ledger(clock), Vault(settings.app_secret), build_graph()
+        self.ledger, self.vault, self.graph = Ledger(clock), Vault(settings.app_secret), None
         self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+    async def load_graph(self):
+        if self.graph is None:
+            self.graph = await asyncio.to_thread(_load_graph)
+        return self.graph
+
+    async def warm_up(self) -> None:
+        """LangGraph and the OpenAI client are more than half of our loading time. They load in the background, so a host
+        that was asleep answers its first visitor sooner. A message that comes even earlier waits for them."""
+        await self.load_graph()
+        if self.llm:
+            await self.llm.load()
 
     def lock(self, key: str) -> asyncio.Lock:
         lock = self._locks.get(key)
@@ -182,7 +199,7 @@ class AgentService:
             ctx = await self._context(session, conv, ship)
             ctx.event("CUSTOMER_REPLIED", {}, actor="customer")
             try:
-                await self.graph.ainvoke({"ctx": ctx, "text": text})
+                await (await self.load_graph()).ainvoke({"ctx": ctx, "text": text})
             except Exception:  # whatever went wrong, the customer must not be left hanging
                 log.exception("turn failed")
                 await session.rollback()

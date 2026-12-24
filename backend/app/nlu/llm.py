@@ -6,6 +6,7 @@ to the customer before it is written, and the model cannot turn a "no" that the 
 It costs money and it can fail, so there is a daily budget, and a pause when the provider turns us away. The rules carry on alone.
 """
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, replace
@@ -70,11 +71,11 @@ class LlmReader:
         self._rates = (settings.llm_input_usd_per_m, settings.llm_output_usd_per_m, settings.usd_inr)
         self.calls, self.failed, self.spent_inr = 0, 0, 0.0
         self._budget_inr, self._day, self._today_inr, self._paused_until = settings.llm_daily_budget_inr, None, 0.0, 0.0
-        if client is None:
-            from openai import AsyncOpenAI
+        self._settings, self._client = settings, client
 
-            client = AsyncOpenAI(api_key=settings.openai_api_key, timeout=settings.llm_timeout_s, max_retries=1)
-        self._client = client
+    async def load(self) -> None:
+        if self._client is None:
+            self._client = await asyncio.to_thread(_connect, self._settings)
 
     def available(self, today: date) -> bool:
         """Not while the provider turns us away, and not beyond today's budget: a public demo must not empty the account."""
@@ -86,6 +87,7 @@ class LlmReader:
         started = time.monotonic()
         result = LlmResult(None, self.model)
         try:
+            await self.load()
             extra = {"reasoning": {"effort": self._effort}} if self._effort else {}
             if self._effort in ("", "none"):
                 extra["temperature"] = 0  # the same message should get the same reading. Reasoning models refuse this
@@ -115,6 +117,12 @@ class LlmReader:
     def cost_inr(self, result: LlmResult) -> float:
         rate_in, rate_out, usd_inr = self._rates
         return (result.input_tokens * rate_in + result.output_tokens * rate_out) / 1_000_000 * usd_inr
+
+
+def _connect(settings):
+    from openai import AsyncOpenAI
+
+    return AsyncOpenAI(api_key=settings.openai_api_key, timeout=settings.llm_timeout_s, max_retries=1)
 
 
 def _pause_after(exc: Exception) -> float:

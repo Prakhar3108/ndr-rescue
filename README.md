@@ -62,7 +62,7 @@ cd backend && uv sync && uv run uvicorn app.asgi:app
 Open http://localhost:8000. With `DEMO_MODE=true` you get the public front page, otherwise sign in with the `OPS_PASSWORD` from your `.env`.
 
 ```bash
-uv run python -m pytest -n auto          # 355 tests, about a minute
+uv run python -m pytest -n auto          # 356 tests, about a minute
 uv run python -m evals.run               # accuracy report, with the LLM if a key is set (about 0.6 rupees)
 uv run python ../scripts/live_check.py --url http://localhost:8000   # against the real sandbox
 ```

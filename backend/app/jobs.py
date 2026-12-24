@@ -22,6 +22,7 @@ class Jobs:
         self._making_a_key = asyncio.Lock()
 
     def start(self) -> None:
+        self._every(24 * 3600, self.agent.warm_up)  # it has nothing left to do after the first time
         self._every(30, self.agent.settle_pending)
         self._every(30, self.agent.remind_and_hand_over)
         self._every(300, self.agent.ask_if_arrived)

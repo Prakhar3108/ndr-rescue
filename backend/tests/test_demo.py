@@ -1,5 +1,8 @@
 """The public demo: open to anyone, but only for its own sandbox shipments."""
 
+import subprocess
+import sys
+
 import pytest
 from sqlalchemy import select
 
@@ -132,3 +135,17 @@ async def test_without_a_key_and_without_demo_mode_nothing_is_made_up(make_world
 async def test_without_demo_mode_there_is_no_demo(w):
     assert (await w.http.post("/api/demo/start", json={"reason_code": "ADDRESS_ISSUE"})).status_code in (404, 405)
     assert (await w.http.get("/api/login-info")).json() == {"demo": False, "demo_password": None}
+
+
+def test_the_app_starts_without_its_heavy_packages():
+    """A free host puts us to sleep. Its next visitor waits for the start, so the start must not load what can come later."""
+    code = "import sys, app.main; print(sorted({'langgraph', 'langchain_core', 'openai'} & set(sys.modules)))"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=90)
+    assert out.stdout.strip() == "[]", out.stdout + out.stderr
+
+
+async def test_the_first_message_waits_until_the_graph_is_loaded(d):
+    assert d.app.state.agent.graph is None
+    chat = await begin(d)
+    assert "evening" in (await say(d, chat["chat_token"], "tomorrow evening"))[-1]["text"]
+    assert d.app.state.agent.graph is not None
