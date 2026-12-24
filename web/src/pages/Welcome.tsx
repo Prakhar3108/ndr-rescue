@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, session } from "../api";
 import { Demo } from "../components/Demo";
+import { Logo } from "../components/Logo";
 
 const FACTS = [
   ["87%", "of the 2,000 failed deliveries in the pilot data have a cause that a short chat can fix."],
@@ -20,7 +21,7 @@ export function Welcome({ password, onDone }: { password: string; onDone: () => 
     <div className="min-h-dvh">
       <div className="bg-brand pb-28 text-white">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <span className="text-lg font-bold">NDR Rescue</span>
+          <span className="text-lg"><Logo size={34} /></span>
           <button className="btn border-white/30 bg-transparent text-white hover:bg-white/10" disabled={enter.isPending} onClick={() => enter.mutate("/")}>Open the desk</button>
         </header>
         <div className="mx-auto max-w-6xl px-4 pt-8 pb-10">

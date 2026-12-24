@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { api, session } from "./api";
+import { Logo } from "./components/Logo";
 import { ErrorBoundary } from "./components/State";
 import { Brands } from "./pages/Brands";
 import { Chat } from "./pages/Chat";
@@ -50,7 +51,7 @@ function Shell({ demo }: { demo: boolean }) {
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-4 bg-brand px-4 py-2 text-white">
-        <span className="hidden text-base font-semibold sm:block">NDR Rescue</span>
+        <span className="hidden text-base sm:block"><Logo size={26} /></span>
         <nav className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]" aria-label="Main">
           <NavLink to="/" className={link} end>Desk</NavLink>
           <NavLink to="/numbers" className={link}>Numbers</NavLink>

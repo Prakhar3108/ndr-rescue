@@ -13,6 +13,7 @@
   --color-canvas: #f3f5f6;
   --color-brand: #123c4a;
   --color-brand-soft: #e4eef1;
+  --color-accent: #c8501e; /* parcel tape: the one thing to press on the front page */
   --color-data: #257de0;
   --color-good: #0aac23;
   --color-good-text: #006c10;
@@ -30,6 +31,7 @@ button:not(:disabled), select, summary { cursor: pointer; }
 @layer components {
   .btn { @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-white px-3 font-medium whitespace-nowrap hover:bg-canvas disabled:opacity-50; }
   .btn-main { @apply border-brand bg-brand text-white hover:bg-[#0d2d38]; }
+  .btn-accent { @apply border-accent bg-accent text-white hover:bg-[#a94114]; }
   .field { @apply h-9 w-full rounded-md border border-line bg-white px-2.5 placeholder:text-muted; }
   .card { @apply rounded-lg border border-line bg-white; }
   .label { @apply mb-1 block text-[13px] font-medium text-muted; }

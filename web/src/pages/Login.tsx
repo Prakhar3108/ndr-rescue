@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, session } from "../api";
+import { Logo } from "../components/Logo";
 
 export function Login({ demoPassword, onDone }: { demoPassword?: string | null; onDone: () => void }) {
   const [name, setName] = useState("");
@@ -25,7 +26,7 @@ export function Login({ demoPassword, onDone }: { demoPassword?: string | null; 
   return (
     <div className="grid min-h-dvh place-items-center p-4">
       <form onSubmit={submit} className="card w-full max-w-sm p-6">
-        <h1 className="text-xl font-semibold">NDR Rescue</h1>
+        <h1 className="text-xl"><Logo size={32} /></h1>
         <p className="mt-1 mb-5 text-muted">Sign in to the delivery desk.</p>
         <label className="label" htmlFor="name">Your name</label>
         <input id="name" className="field" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required maxLength={60} />
