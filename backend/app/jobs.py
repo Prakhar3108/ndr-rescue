@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 
 from .agent.service import AgentService, NotFound
 from .brands import brand_settings
-from .db import Shipment
+from .db import Event, Shipment
 from .tms.client import TmsError
 from .writeback import Ledger
 
@@ -66,10 +66,13 @@ class Jobs:
             async with self.agent.sessions() as session:
                 known = dict((await session.execute(select(Shipment.awb, Shipment.ndr_id).where(
                     Shipment.tenant == client.tenant, Shipment.awb.in_([r["awb"] for r in rows])))).all())
+                events: list[Event] = []
                 for ndr in rows:
                     if known.get(ndr["awb"]) != ndr["ndr_id"]:
-                        await self.agent.upsert_shipment(session, client.tenant, ndr, pilot=True)
+                        await self.agent.upsert_shipment(session, client.tenant, ndr, pilot=True, page=events, new=ndr["awb"] not in known)
                         new += 1
+                await session.flush()
+                session.add_all(events)
                 await session.commit()
         await self._follow_both_groups(client, seen)
         log.info("poll finished new=%d", new)

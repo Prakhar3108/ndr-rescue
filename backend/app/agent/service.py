@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..brands import BrandSettings, brand_settings
 from ..clock import Clock, date_problem, slot_end
-from ..db import Conversation, Event, Message, OptOut, Shipment, WriteIntent
+from ..db import Conversation, Event, Message, OptOut, Shipment, WriteIntent, new_id
 from ..nlu.address import city_for
 from ..nlu.language import opening_language
 from ..nlu.text import storable
@@ -468,9 +468,11 @@ class AgentService:
         """Assistant or hold-out: a fixed lot from the AWB, so nobody can choose and it can be checked later."""
         return "holdout" if int(hashlib.sha256(awb.encode()).hexdigest(), 16) % 100 < self.settings.holdout_pct else "assistant"
 
-    async def upsert_shipment(self, session: AsyncSession, tenant: str, ndr: dict, state: dict | None = None, pilot: bool = False) -> Shipment:
-        """`pilot` marks failures from the live feed: fresh ones take part in the comparison with the hold-out group."""
-        ship: Shipment | None = await session.scalar(select(Shipment).where(Shipment.tenant == tenant, Shipment.awb == ndr["awb"]))
+    async def upsert_shipment(self, session: AsyncSession, tenant: str, ndr: dict, state: dict | None = None, pilot: bool = False, page: list[Event] | None = None, new: bool = False) -> Shipment:
+        """`pilot` marks failures from the live feed: fresh ones take part in the comparison with the hold-out group.
+        When a whole page of the feed is saved at once, `new` says that we have never seen this shipment, and `page`
+        collects the events: they point at the shipments, so the caller saves them after those."""
+        ship: Shipment | None = None if new else await session.scalar(select(Shipment).where(Shipment.tenant == tenant, Shipment.awb == ndr["awb"]))
         now = self.clock.now()
         attempted = _parse_time(ndr.get("attempted_at"), now)
         if ship is None:
@@ -492,10 +494,14 @@ class AgentService:
             ship.address, ship.items, ship.ndr_open, ship.tms_status = ndr.get("address") or {}, ndr.get("items") or [], True, "NDR"
             if pilot and not ship.pilot_group and attempted >= now - timedelta(hours=self.settings.outreach_max_age_h):
                 ship.pilot_group = self.draw_group(ship.awb)
-            await session.flush()
-            session.add(Event(shipment_id=ship.id, kind="DELIVERY_FAILED", actor="courier", created_at=attempted,
+            if page is None:
+                await session.flush()
+            elif new:
+                ship.id = new_id()
+            note = session.add if page is None else page.append
+            note(Event(shipment_id=ship.id, kind="DELIVERY_FAILED", actor="courier", created_at=attempted,
                               detail={"reason": ship.reason_code, "remark": ship.courier_remark, "attempt": ship.attempt_no}))
-            session.add(Event(shipment_id=ship.id, kind="NDR_RECEIVED", detail={}, actor="tms", created_at=now))
+            note(Event(shipment_id=ship.id, kind="NDR_RECEIVED", detail={}, actor="tms", created_at=now))
         if state:
             Ledger.mirror(ship, state)
         return ship
