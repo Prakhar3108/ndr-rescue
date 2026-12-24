@@ -89,10 +89,10 @@ Each row had at least two good options. The tie-breaker was what the engineer wh
 |---|---|---|
 | API | Python, FastAPI, async | Spring Boot, Node |
 | Agent flow | LangGraph | Hand-written state machine |
-| Data | SQLite on a persistent disk for the pilot link, PostgreSQL when it grows. Every test runs on both | MongoDB. Rejected: the ledger needs transactions and unique constraints |
+| Data | SQLite: a throwaway file for the demo link, a persistent disk for a pilot. PostgreSQL when it grows. Every test runs on both | MongoDB. Rejected: the ledger needs transactions and unique constraints |
 | LLM | OpenAI, structured output | Any provider: one class to swap |
 | Console | React, TypeScript, Tailwind, React Query | Streamlit. Rejected: takeover needs a real UI |
-| Hosting | Docker on Render, with a disk. Its free database is deleted after 30 days | AWS. More setup than a 5-day pilot deserves |
+| Hosting | Docker on Render: the free plan for the demo link, a small plan with a disk for a pilot. The free plan sleeps when nobody visits. We do not ping ourselves awake, which would work around the host's limits. We made the start short instead | AWS. More setup than a 5-day pilot deserves |
 
 ## 9. Measuring, not claiming
 
