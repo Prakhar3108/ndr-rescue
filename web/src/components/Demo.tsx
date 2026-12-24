@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, CalendarClock, MapPin, PhoneOff, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Behind, type TmsShipment } from "../api";
 import { REASON, STATUS, day, eventDetail, eventTitle, time } from "../labels";
 import { Phone } from "./Phone";
+import { REASON_ICON } from "./reasons";
 
 /** Things worth trying, depending on what the assistant has just asked. Short answers come in the language of the chat. */
 const ANSWERS: Record<string, Record<string, string[]>> = {
@@ -21,10 +21,10 @@ const IDEAS: Record<string, string[]> = {
   choice: ["I did not refuse it! Bring it tomorrow evening", "Give me 20% off and I will take it", "Wrong colour, take it back"],
   change: ["the slot, morning please"], booked: ["thank you!", "Which order is this?", "STOP"],
 };
-const REASONS: [string, LucideIcon, string][] = [
-  ["CUSTOMER_NOT_REACHABLE", PhoneOff, "Nobody opened, phone off"], ["ADDRESS_ISSUE", MapPin, "The courier got lost"], ["FUTURE_DELIVERY_REQUESTED", CalendarClock, "Wants another day"],
-  ["COD_NOT_READY", Banknote, "Could pay online instead"], ["CUSTOMER_REFUSED", Undo2, "Not accepted at the door"],
-];
+const REASONS = [
+  ["CUSTOMER_NOT_REACHABLE", "Nobody opened, phone off"], ["ADDRESS_ISSUE", "The courier did not find it"], ["FUTURE_DELIVERY_REQUESTED", "Wants another day"],
+  ["COD_NOT_READY", "Could pay online instead"], ["CUSTOMER_REFUSED", "Not accepted at the door"],
+] as const;
 const LANGUAGES = [["", "Not known"], ["en", "English"], ["hi", "हिंदी"], ["ta", "தமிழ்"]] as const;
 const OBVIOUS = ["NDR_RECEIVED", "CUSTOMER_REPLIED", "OUTCOME"]; // the visitor just did it, or the next line says it
 
@@ -44,13 +44,13 @@ export function Demo({ deskLink }: { deskLink?: (shipmentId: string) => void }) 
         <fieldset>
           <legend className="mb-2 font-semibold">The delivery failed because</legend>
           <div className="space-y-1.5">
-            {REASONS.map(([k, Icon, what]) => (
+            {REASONS.map(([k, what]) => { const Icon = REASON_ICON[k]!; return (
               <label key={k} className={`flex cursor-pointer items-center gap-3 rounded-lg border px-2.5 py-2 has-focus-visible:outline-2 has-focus-visible:outline-data ${form.reason_code === k ? "border-brand bg-brand-soft" : "border-line hover:bg-canvas"}`}>
                 <input type="radio" name="reason" className="sr-only" checked={form.reason_code === k} onChange={() => setForm({ ...form, reason_code: k })} />
                 <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full ${form.reason_code === k ? "bg-brand text-white" : "bg-canvas text-brand"}`}><Icon size={16} /></span>
                 <span className="leading-tight"><span className="block font-medium">{REASON[k]}</span><span className="text-[13px] text-muted">{what}</span></span>
               </label>
-            ))}
+            ); })}
           </div>
         </fieldset>
         <fieldset className="mt-4">
