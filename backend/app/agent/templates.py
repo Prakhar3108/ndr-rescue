@@ -171,7 +171,7 @@ _T: dict[str, tuple[str, str, str, str]] = {
     # Reading it back
     "confirm_head": ("Please check:", "Please check kijiye:", "कृपया जाँच लीजिए:", "சரிபார்க்கவும்:"),
     "line_address": ("📍 Address: {address}", "📍 Address: {address}", "📍 पता: {address}", "📍 முகவரி: {address}"),
-    "near": ("near {landmark}", "{landmark} ke paas", "{landmark} के पास", "{landmark} அருகில்"),
+    "near": ("landmark: {landmark}", "landmark: {landmark}", "लैंडमार्क: {landmark}", "லேண்ட்மார்க்: {landmark}"),
     "line_payment": (
         "💳 Pay online: ₹{amount}, by payment link", "💳 Online payment: ₹{amount}, payment link se",
         "💳 ऑनलाइन भुगतान: ₹{amount}, पेमेंट लिंक से", "💳 ஆன்லைன் கட்டணம்: ₹{amount}, பேமெண்ட் லிங்க் மூலம்",
