@@ -13,7 +13,7 @@ _END = r"(?= ?(?:$|[,.!?;।\n]|please|pls|plz|again|any ?more))"
 
 _ORDERS_US_TO_STOP = words(
     r"unsubscribe|opt ?-?out|stop ?all|(?:please |pls |plz )?stop (?:it|this|that|them|these|those|now|please|pls)|"
-    r"stop (?:sending|messaging|texting|contacting|calling|spamming|whatsapp\w*|messages?|msgs?|texts?|bhejna|karo|kar do|all)(?: \w+){0,3}|(?:please |pls |plz )stop|"
+    r"stop (?:sending|messaging|texting|contacting|calling|spamming|whatsapp\w*|messages?|msgs?|texts?|bhejna|karo|kar do|all)(?: \w+){0,3}|(?:please |pls |plz )stop(?= ?(?:$|[,.!?;।\n]|(?:now|sir|madam|bhai|bhaiya|yaar|immediately|right|doing)\b))|"  # not "please stop booking that date"
     rf"{_NOT} (?:ever )?(?:message|msg|text|contact|whatsapp|sms|spam|ping)(?: \w+){{0,3}}|{_NOT} (?:ever )?(?:want|wish|like|care) to hear (?:from|about)(?: \w+){{0,3}}|(?:end|close) (?:this|the) (?:chat|conversation)|"
     rf"{_NOT} (?:ever )?(?:bother|disturb|trouble) (?:me|us)(?: \w+){{0,2}}|"
     rf"{_NOT} (?:ever )?send(?: me| us)?(?: (?:anything|any ?more|any|more|again|these|those|such|so many|this again|spam|stuff|like this)(?: \w+){{0,3}})?{_END}|"
