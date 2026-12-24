@@ -53,9 +53,9 @@ function Shell({ demo }: { demo: boolean }) {
       <header className="flex items-center gap-4 bg-brand px-4 py-2 text-white">
         <span className="hidden text-base sm:block"><Logo size={26} /></span>
         <nav className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]" aria-label="Main">
-          <NavLink to="/" className={link} end>Desk</NavLink>
-          <NavLink to="/numbers" className={link}>Numbers</NavLink>
-          <NavLink to="/brands" className={link}>Brands</NavLink>
+          <NavLink to="/" className={link} end>Ops desk</NavLink>
+          <NavLink to="/numbers" className={link}>Metrics</NavLink>
+          <NavLink to="/brands" className={link}>Brand settings</NavLink>
           {demo && <NavLink to="/try" className={link}>Try as a customer</NavLink>}
         </nav>
         <span className="ml-auto hidden text-white/75 md:block">{session.name()}</span>

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { api, type Brand } from "../api";
 import { Problem } from "../components/State";
@@ -13,7 +14,7 @@ export function Brands() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-5xl p-4 md:p-8">
         <h1 className="text-xl font-semibold">Brand settings</h1>
-        <p className="mt-1 mb-5 max-w-prose text-muted">What the assistant may do for each brand. Anything you switch off goes to the desk instead. No setting allows discounts or refunds.</p>
+        <p className="mt-1 mb-5 max-w-prose text-muted">Open a brand to choose what the assistant may do for it. Anything you switch off goes to the desk instead. No setting allows discounts or refunds.</p>
         {q.isPending && <p className="text-muted">Loading…</p>}
         {q.data?.length === 0 && <p className="text-muted">Brands appear here once their first failed delivery arrives.</p>}
         <div className="space-y-2">{q.data?.map((b) => <Editor key={b.brand} brand={b} />)}</div>
@@ -35,10 +36,11 @@ function Editor({ brand }: { brand: Brand }) {
     setB({ ...b, [key]: (key === "languages" ? Object.keys(LANGUAGE) : ACTIONS).filter((x) => b[key].includes(x) !== (x === v)) });
   const hours = Array.from({ length: 25 }, (_, h) => h);
   return (
-    <details className="card">
-      <summary className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <span className="font-semibold">{b.brand}</span>
+    <details className="card group">
+      <summary className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-4 py-3 hover:bg-canvas">
+        <span className="flex-1 font-semibold">{b.brand}</span>
         <span className="text-[13px] text-muted">{b.tone === "formal" ? "Formal" : "Friendly"} · {b.allowed_actions.length} of 4 actions · {b.contact_from_hour}:00 to {b.contact_until_hour}:00</span>
+        <ChevronDown aria-hidden size={18} className="text-muted transition-transform group-open:rotate-180" />
       </summary>
       <form className="grid gap-4 border-t border-line p-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Checks title="The assistant may" options={ACTIONS} names={ACTION} on={b.allowed_actions} toggle={(v) => toggle("allowed_actions", v)} />

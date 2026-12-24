@@ -130,6 +130,12 @@ function Picture({ row }: { row: Row }) {
   return <span aria-hidden className={`grid size-9 place-items-center rounded-full ${RING[stateOf(row).tone]}`}><Icon size={17} /></span>;
 }
 
+const HOW = [
+  ["Open a case", "Red ones need a person. The most urgent is on top."],
+  ["Read the chat", "Every Hindi and Tamil message is explained in English."],
+  ["Fix it", "Take over and write, or book, change the address or return with one button. The customer is told in their language."],
+];
+
 /** The empty side of the desk answers the first question of the day: is there anything for me? */
 function Start({ m, first, open, show }: { m?: Metrics; first?: string; open: (id: string) => void; show: (state: string) => void }) {
   if (!m) return <div className="hidden flex-1 lg:block" />;
@@ -141,7 +147,7 @@ function Start({ m, first, open, show }: { m?: Metrics; first?: string; open: (i
       {n > 0 ? (
         <>
           <p className="mt-1 text-lg text-muted">{rupees(m.needs_desk_value)} to collect on {n === 1 ? "that order" : "those orders"}.{m.broken_promises > 0 && <span className="font-medium text-bad"> {m.broken_promises} {m.broken_promises === 1 ? "was" : "were"} promised a delivery that did not come.</span>}</p>
-          {first ? <button className="btn btn-main mt-5 h-10 px-4" onClick={() => open(first)}>Open the first one</button> : <button className="btn btn-main mt-5 h-10 px-4" onClick={() => show("desk")}>Show them</button>}
+          {first ? <button className="btn btn-main mt-5 h-10 px-4" onClick={() => open(first)}>Open the most urgent one</button> : <button className="btn btn-main mt-5 h-10 px-4" onClick={() => show("desk")}>Show them</button>}
         </>
       ) : <p className="mt-1 text-lg text-muted">The assistant has it. Cases it cannot settle appear here.</p>}
       <dl className="mt-10 grid max-w-3xl grid-cols-2 gap-3 xl:grid-cols-4">
@@ -149,7 +155,16 @@ function Start({ m, first, open, show }: { m?: Metrics; first?: string; open: (i
           <div key={k} className="card px-4 py-3"><dt className="text-[13px] text-muted">{k}</dt><dd className="text-2xl font-semibold">{v}</dd></div>
         ))}
       </dl>
-      <ul className="mt-6 max-w-3xl border-t border-line">
+      <h2 className="mt-8 font-semibold">How to help a customer</h2>
+      <ol className="mt-2 grid max-w-3xl gap-3 xl:grid-cols-3">
+        {HOW.map(([title, text], i) => (
+          <li key={title} className="flex gap-3 rounded-lg bg-brand-soft p-3">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-brand text-[13px] font-semibold text-white">{i + 1}</span>
+            <span><span className="block font-medium">{title}</span><span className="text-[13px] text-muted">{text}</span></span>
+          </li>
+        ))}
+      </ol>
+      <ul className="mt-8 max-w-3xl border-t border-line">
         {others.map(([label, count, s]) => (
           <li key={s} className="border-b border-line"><button className="flex w-full items-baseline gap-3 py-2.5 text-left hover:bg-white" onClick={() => show(s)}><span className="w-12 text-right text-xl font-semibold tabular-nums">{count}</span><span>{label}</span></button></li>
         ))}
