@@ -71,13 +71,32 @@ _SLOTS: list[tuple[str, re.Pattern]] = [
                       r"शाम|रात|ऑफिस के बाद", r"மாலை|சாயங்கால|சாய்ந்தர|இரவு|நைட்")),
 ]
 _CLOCK = re.compile(
-    r"(?<![\d/-])(?P<h>1[0-2]|0?[1-9])(?:[:.](?P<min>[0-5]\d))?\s*(?:(?:-|to|se|से|and)\s*(?:1[0-2]|0?[1-9])(?:[:.][0-5]\d)?\s*)?"
-    r"(?P<u>am|pm|a\.m\.?|p\.m\.?|baje|bje|बजे|o'?clock|மணி|mani)(?![a-z])"
+    r"(?<![\d/-])(?P<h>1[0-2]|0?[1-9])(?:[:.](?P<min>[0-5]\d))?\s*(?P<to>(?:-|to|se|से|and|till)\s*(?:1[0-2]|0?[1-9])(?:[:.][0-5]\d)?\s*)?"
+    r"(?P<u>(?:am|pm|a\.m\.?|p\.m\.?|baje|bje|o'?clock)(?![a-z])|बजे|மணி|mani(?:kku|ku)?(?=kulla|[^a-z]|$))"
 )
 _BARE_HOUR = re.compile(
     r"(?:(?:after|before|by|around|till|until|post|between|at) (?P<h1>1[0-2]|[1-9])(?! ?(?:days?|din|hours?|weeks?|minutes?|\d|%))|"
-    r"(?<!\d)(?P<h2>1[0-2]|[1-9]) (?:ke baad|se pehle|ke pehle|के बाद|से पहले|tak|तक))(?![\d/])"
+    r"(?<!\d)(?P<h2>1[0-2]|[1-9]) *(?:ke baad|se pehle|ke pehle|के बाद|से पहले|tak|तक|k?ku (?:mela|apram|aprom|munn\w*)|க்கு ?(?:மேல|அப்புறம்|பிறகு|முன்|உள்)))(?![\d/])"
 )
+_BARE_RANGE = re.compile(  # "10 to 12", "12-4", but not "2-3 days"
+    r"(?<![\d/:.-])(?P<h>1[0-2]|[1-9]) ?(?:-|to|se|till) ?(?P<e>1[0-2]|[1-9])(?![\d/:.-]| ?(?:days?|din|weeks?|months?|min\w*|hours?|hrs?|times?|baar|people|items?|%|दिन|बार|நாள்))")
+_BY_AHEAD = re.compile(r"(?:before|by|within|(?P<until>till|until|upto|up to)) (?:the )?$")
+_BY_BEHIND = re.compile(r"^ ?(?:(?:se|ke|से|के) (?:pehle|pahle|phle|पहले)|(?:ke|के) (?:andar|अंदर)|kulla|munn|க்குள்|(?:க்கு)? ?முன்|(?P<until>tak|तक|varai|vara?ikk|வரை))")
+# Said the other way round, both mean "after": "don't come before 5", "I am at the office till 6"
+_H = r"(?:1[0-2]|0?[1-9])"
+_OCLOCK = r"(?: ?(?:pm|baje|बजे|mani\w*|மணி\S*))?"
+_NOT_BEFORE = re.compile(
+    rf"(?:don't|do not|dont|not|never|nobody|no one)(?: \w+){{0,4}} (?:before|till|until) (?P<a>{_H}){_OCLOCK}(?![\d:])|"
+    rf"(?<!\d)(?P<b>{_H}){_OCLOCK} ?(?:se |से |ke |के )?(?:pehle|pahle|पहले|munn\w*|முன்\S*)(?: \S+)? (?:mat|nahi+n?|na|मत|नहीं|venda+m|vena+m|வேண்டாம்|வேணாம்|வராதீ\S*)(?![a-z])|"
+    rf"(?:office|work|busy|out|away|college|school|class|meeting|duty|shift)(?: \w+){{0,2}} (?:till|until|upto|up to) (?P<c>{_H}){_OCLOCK}(?![\d:])|"
+    rf"(?<!\d)(?P<d>{_H}){_OCLOCK} (?:tak|तक|varai\w*|வரை\S*)(?: \S+)? (?:office|busy|bahar|duty|kaam|work|college|class|velai|ऑफिस|दफ्तर|बाहर|व्यस्त|काम|ड्यूटी|ஆபீஸ|ஆபிஸ|வேலை)\w*")
+_HOURS = {word: n + 1 for n, names in enumerate([
+    "one ek एक onnu ஒன்று", "two do दो rendu இரண்டு ரெண்டு", "three teen तीन moonu மூன்று மூணு", "four char chaar चार naalu நான்கு நாலு", "five paanch panch पांच anju ஐந்து அஞ்சு",
+    "six chhe che chah छह छः छे aaru ஆறு", "seven saat सात ezhu ஏழு", "eight aath आठ ettu எட்டு", "nine nau नौ ombadhu onbadhu ஒன்பது ஒம்பது", "ten das दस pathu பத்து",
+    "eleven gyarah gyaarah ग्यारह padhinonnu பதினொன்று பதினோரு", "twelve barah baarah बारह pannendu pannandu பன்னிரண்டு பன்னண்டு"]) for word in names.split()}
+_SPOKEN_HOUR = re.compile(
+    r"(?<![a-z\u0900-\u0963\u0b80-\u0bff])(?:" + "|".join(sorted(_HOURS, key=len, reverse=True)) + r")(?= ?(?:baje|bje|बजे|o'?clock|pm\b|am\b|mani|மணி)|க்கு ?(?:மேல|முன்|அப்புறம்|பிறகு))|"
+    r"(?<=after |efore )(?:" + "|".join(w for w in _HOURS if w.isascii()) + r")(?![a-z]| ?(?:days?|weeks?|months?|hours?|minutes?|din))")
 _24H = re.compile(r"(?<!\d)(?P<h>1[3-9]|2[0-2])[:.](?:[0-5]\d)(?!\d)")
 
 _CLAUSE = re.compile(r"[,.!?;।\n]+|(?<![a-z])(?:but|lekin|magar|because|kyu+nki|isliye|so|then|instead)(?![a-z])|लेकिन|मगर|इसलिए|क्योंकि|ஆனால்|ஆனா")
@@ -97,9 +116,9 @@ _SUITS = r"ok|okay|fine|good|great|better|best|perfect|works?|suits?|possible|co
 _ENGLISH_VERB = re.compile(rf"(?<![a-z'])(?:(?P<past>{_HAPPENED})|(?P<wish>{_ASKED_FOR}))(?![a-z'])")
 _ENGLISH_AFTER = re.compile(rf"(?<![a-z'])(?:(?P<past>{_HAPPENED})|(?P<wish>{_ASKED_FOR}|{_SUITS}))(?![a-z'])")
 _INDIAN_PAST = words(
-    r"tha|thi|aaya|aya|aayi|gaya|gayi|aaye|gaye|kiya|bola|bheja|mila|mili|varala(?!a?m)\w*|varavill?ai|vandh?(?:aa?nga|aaru?|uchu)|irund?h?en|irunthen|pon(?:en|om)|poirundh\w*|edukkala\w*|pannala\w*",
+    r"tha|thi|aaya|aya|aayi|gaya|gayi|aaye|gaye|kiya|bola|bheja|mila|mili|varala(?!a?m)\w*|varavill?ai|vandh?(?:aa?nga|aaru?|(?:u|i)?(?:du|ru)?chu|achu)|k[ie]dai?ch\w*|vaangit\w*|k[uo]duthut\w*|irund?h?en|irunthen|pon(?:en|om)|poirundh\w*|edukkala\w*|pannala\w*",
     r"था|थी|थे|आया|आए|आई|गया|गई|गए|किया|बोला|मिला|मिली",
-    r"வரல(?![\u0b80-\u0bff])|வரலை|வரவில்லை|வரவே இல்ல|வந்தார்|வந்தாங்க|வந்தாரு|வந்துச்சு|இருந்தேன்|இருந்தோம்|போயிருந்|போனேன்|போயிட்டேன்|எடுக்கல|எடுக்கவில்லை|பண்ணல|கிடைக்கல")
+    r"வரல(?![\u0b80-\u0bff])|வரலை|வரவில்லை|வரவே இல்ல|வந்தார்|வந்தாங்க|வந்தாரு|வந்துச்சு|வந்துடுச்சு|வந்துருச்சு|வந்தாச்சு|கிடைச்ச|கிடைச்சு|கிடைச்சி|கிடைத்த|வாங்கிட்ட|வாங்கின|கொடுத்துட்ட|குடுத்துட்ட|இருந்தேன்|இருந்தோம்|போயிருந்|போனேன்|போயிட்டேன்|எடுக்கல|எடுக்கவில்லை|பண்ணல|கிடைக்கல")
 _INDIAN_WISH = words(
     r"bhej(?!a(?![a-z]))\w*|bhijwa\w*|aana|aao|aajao|aa ?ja\w*|aaiy\w*|laana|lao|le ?aa\w*|la ?do|de ?(?:do|dena|dijiye|jana|jao)|kar ?(?:do|dena|dijiye)|karo|kijiye|chah?iye?|chalega|chalegi|theek|thik|sahi|"
     r"anupp?u\w*|vaa?nga\w*|varala+m|kond?u\w*|kudu\w*|venum\w*|vendum\w*|pannu?nga",
@@ -134,9 +153,11 @@ class When:
 
 def find_when(text: str, today: date) -> When:
     """`text` must be norm()-ed and free of address parts."""
-    text = _POLITE_NOT.sub(lambda m: "~" * len(m[0]), text)
+    text = _POLITE_NOT.sub(lambda m: "~" * len(m[0]), text)  # every change keeps the length, so that positions still fit
+    text = _SPOKEN_HOUR.sub(lambda m: str(_HOURS[m[0]]).ljust(len(m[0])), text)
+    text = _NOT_BEFORE.sub(lambda m: f"after {next(filter(None, m.groups()))}".ljust(len(m[0]), "~"), text)
     days = _day_mentions(text, today)
-    slots = _slot_mentions(text)
+    slots = _slot_mentions(text, days)
     out = When(spans=[m[:2] for m in days + slots])
     days, slots = days[:MANY], slots[:MANY]
 
@@ -170,7 +191,7 @@ def _weigh(text: str, mentions: list[tuple]) -> dict[tuple, int]:
     """How much a day or slot looks like the wish: 2 it goes with "send" or "bhejo", 1 it stands alone,
     0 it is said about something else ("tomorrow is my exam"), -1 it tells what happened ("nobody came today")."""
     groups: list[list[tuple]] = []  # days and slots said in one breath: "tomorrow evening", "at 6 pm on Friday"
-    for m in sorted(mentions):
+    for m in sorted(mentions, key=lambda m: m[:2]):
         if groups and _one_breath(text, groups[-1], m):
             groups[-1].append(m)
         else:
@@ -272,8 +293,10 @@ def _day_mentions(text: str, today: date) -> list[tuple]:
         for m in pattern.finditer(free):
             groups = m.groupdict()
             month = _MONTHS.get(groups.get("m") or "") or int(groups.get("n") or 0)
-            if (value := _calendar_day(int(m["d"]), month, today)) is not None:
-                take(m.start(), m.end(), value)
+            value = _calendar_day(int(m["d"]), month, today)
+            if value is None or _BARE_RANGE.fullmatch(m[0]) and _is_range(m["d"], m["n"]) and not 0 <= (value - today).days <= 14:
+                continue  # "4-7" on Friday are hours, not the 4th of July
+            take(m.start(), m.end(), value)
     for m in _IN_DAYS.finditer(free):
         raw = next(g for g in m.groups() if g)
         n = int(raw) if raw.isdigit() else _NUMBER[raw]
@@ -293,7 +316,11 @@ def _day_mentions(text: str, today: date) -> list[tuple]:
     return sorted(found, key=lambda f: f[0])
 
 
-def _slot_mentions(text: str) -> list[tuple]:
+def _is_range(start: str, end: str) -> bool:
+    return (int(end) - int(start)) % 12 in range(1, 7)
+
+
+def _slot_mentions(text: str, days: list[tuple]) -> list[tuple]:
     found: list[tuple] = []
     for slot, pattern in _SLOTS:
         for m in pattern.finditer(text):
@@ -301,15 +328,18 @@ def _slot_mentions(text: str) -> list[tuple]:
                 found.append((m.start(), _word_end(text, m.end()), slot, "name"))
     named = found[0][2] if found else None
     for m in _CLOCK.finditer(text):
-        found.append((m.start(), m.end(), _slot_of(int(m["h"]), m["u"], named), "clock"))
+        limit = None if m["to"] else _BY_AHEAD.search(text[: m.start()]) or _BY_BEHIND.search(text[m.end() :])
+        slot = _slot_by(int(m["h"]), m["u"], named, bool(limit["until"])) if limit else _slot_of(int(m["h"]), m["u"], named)
+        found.append((m.start(), m.end(), slot, "clock"))
     for m in _24H.finditer(text):
         found.append((m.start(), m.end(), "afternoon" if int(m["h"]) < 16 else "evening", "clock"))
     for m in _BARE_HOUR.finditer(text):
         if not any(a < m.end() and m.start() < b for a, b, *_ in found):
-            hour = int(m["h1"] or m["h2"])
-            if re.search(r"before|by|till|until|pehle|पहले|tak|तक", m[0]):
-                hour = hour - 1 or 12
-            found.append((m.start(), m.end(), _slot_of(hour, "", named), "bare"))
+            limit, hour = re.search(r"before|by|pehle|पहले|munn|முன்|உள்|(?P<until>till|until|tak|तक)", m[0]), int(m["h1"] or m["h2"])
+            found.append((m.start(), m.end(), _slot_by(hour, "", named, bool(limit["until"])) if limit else _slot_of(hour, "", named), "bare"))
+    for m in _BARE_RANGE.finditer(text):
+        if _is_range(m["h"], m["e"]) and not any(a < m.end() and m.start() < b for a, b, *_ in [*found, *days]):
+            found.append((m.start(), m.end(), _slot_of(int(m["h"]), "", named), "bare"))
     return sorted(found, key=lambda f: f[0])
 
 
@@ -318,17 +348,27 @@ def _word_end(text: str, end: int) -> int:
     return end + len(re.match(r"[\u0b80-\u0bff]*", text[end:])[0]) if text[end - 1 : end] >= "\u0b80" else end
 
 
-def _slot_of(hour: int, unit: str, named: str | None) -> str:
+def _hour24(hour: int, unit: str) -> int:
     unit = unit.replace(".", "")
-    if unit == "am":
-        return "morning"
-    if unit != "pm":
-        if named:
-            return named
-        if 8 <= hour <= 11:  # nobody asks for a parcel at 9 at night by saying just "9"
-            return "morning"
-    hour24 = hour % 12 + 12
-    return "afternoon" if hour24 < 16 else "evening"
+    if unit == "am" or unit != "pm" and 8 <= hour <= 11:  # nobody asks for a parcel at 9 at night by saying just "9"
+        return hour % 12
+    return hour % 12 + 12
+
+
+def _slot_of(hour: int, unit: str, named: str | None) -> str:
+    """The slot in which this hour lies, or that follows "after 5"."""
+    if named and unit.replace(".", "") not in ("am", "pm"):
+        return named
+    h = _hour24(hour, unit)
+    return "morning" if h < 12 else "afternoon" if h < 16 else "evening"
+
+
+def _slot_by(hour: int, unit: str, named: str | None, until: bool) -> str:
+    """"Before 12", "by 3 pm": the last slot that lies mostly before that hour. "I'm home until 6": the last one that is over by then."""
+    if named and unit.replace(".", "") not in ("am", "pm"):
+        return named
+    h = _hour24(hour, unit)
+    return "morning" if h < (16 if until else 14) else "afternoon" if h < (20 if until else 18) else "evening"
 
 
 def _drop_negated(text: str, mentions: list[tuple]) -> list[tuple]:
