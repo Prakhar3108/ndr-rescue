@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Banknote, CalendarClock, MapPin, PhoneOff, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Behind, type TmsShipment } from "../api";
 import { REASON, STATUS, day, eventDetail, eventTitle, time } from "../labels";
@@ -20,7 +21,11 @@ const IDEAS: Record<string, string[]> = {
   choice: ["I did not refuse it! Bring it tomorrow evening", "Give me 20% off and I will take it", "Wrong colour, take it back"],
   change: ["the slot, morning please"], booked: ["thank you!", "Which order is this?", "STOP"],
 };
-const REASONS = Object.entries(REASON);
+const REASONS: [string, LucideIcon, string][] = [
+  ["CUSTOMER_NOT_REACHABLE", PhoneOff, "Nobody opened, phone off"], ["ADDRESS_ISSUE", MapPin, "The courier got lost"], ["FUTURE_DELIVERY_REQUESTED", CalendarClock, "Wants another day"],
+  ["COD_NOT_READY", Banknote, "Could pay online instead"], ["CUSTOMER_REFUSED", Undo2, "Not accepted at the door"],
+];
+const LANGUAGES = [["", "Not known"], ["en", "English"], ["hi", "हिंदी"], ["ta", "தமிழ்"]] as const;
 const OBVIOUS = ["NDR_RECEIVED", "CUSTOMER_REPLIED", "OUTCOME"]; // the visitor just did it, or the next line says it
 
 /** Play the customer on the left, watch what the system does on the right. */
@@ -34,29 +39,33 @@ export function Demo({ deskLink }: { deskLink?: (shipmentId: string) => void }) 
   useEffect(() => { if (token && window.innerWidth < 1024) phone.current?.scrollIntoView({ block: "start" }); }, [token]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[232px_minmax(320px,380px)_minmax(0,1fr)]">
+    <div className="grid gap-4 lg:grid-cols-[256px_minmax(320px,380px)_minmax(0,1fr)]">
       <form className="card self-start p-4" onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
         <fieldset>
-          <legend className="mb-1.5 font-semibold">The delivery failed because</legend>
-          {REASONS.map(([k, v]) => (
-            <label key={k} className={`-mx-2 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 ${form.reason_code === k ? "bg-brand-soft font-medium" : "hover:bg-canvas"}`}>
-              <input type="radio" name="reason" className="accent-brand" checked={form.reason_code === k} onChange={() => setForm({ ...form, reason_code: k })} />{v}
-            </label>
-          ))}
+          <legend className="mb-2 font-semibold">The delivery failed because</legend>
+          <div className="space-y-1.5">
+            {REASONS.map(([k, Icon, what]) => (
+              <label key={k} className={`flex cursor-pointer items-center gap-3 rounded-lg border px-2.5 py-2 has-focus-visible:outline-2 has-focus-visible:outline-data ${form.reason_code === k ? "border-brand bg-brand-soft" : "border-line hover:bg-canvas"}`}>
+                <input type="radio" name="reason" className="sr-only" checked={form.reason_code === k} onChange={() => setForm({ ...form, reason_code: k })} />
+                <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full ${form.reason_code === k ? "bg-brand text-white" : "bg-canvas text-brand"}`}><Icon size={16} /></span>
+                <span className="leading-tight"><span className="block font-medium">{REASON[k]}</span><span className="text-[13px] text-muted">{what}</span></span>
+              </label>
+            ))}
+          </div>
         </fieldset>
-        <label className="label mt-3" htmlFor="demo-language">Customer's language</label>
-        <select id="demo-language" className="field" value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>
-          <option value="">Not known yet</option><option value="en">English</option><option value="hi">हिंदी</option><option value="ta">தமிழ்</option>
-        </select>
-        <button className="btn btn-main mt-4 w-full" disabled={start.isPending}>{start.isPending ? "Calling the TMS…" : token ? "Start another" : "Start the chat"}</button>
+        <fieldset className="mt-4">
+          <legend className="label">Customer's language</legend>
+          <div className="grid grid-cols-2 gap-1.5">
+            {LANGUAGES.map(([k, v]) => <button key={k} type="button" aria-pressed={form.language === k} onClick={() => setForm({ ...form, language: k })} className={`rounded-md border py-1.5 ${form.language === k ? "border-brand bg-brand font-medium text-white" : "border-line hover:bg-canvas"}`}>{v}</button>)}
+          </div>
+        </fieldset>
+        <button className="btn btn-accent mt-4 h-11 w-full text-base" disabled={start.isPending}>{start.isPending ? "Calling the TMS…" : token ? "Start another" : "Start the chat"}</button>
         {start.error && <p role="alert" className="mt-2 text-bad">{(start.error as Error).message}</p>}
       </form>
 
       <div ref={phone} className={`h-[560px] scroll-mt-3 overflow-hidden rounded-xl border border-line bg-chat ${token ? "" : "hidden lg:block"}`}>
         {token ? <Phone key={token} token={token} ideas={ANSWERS[stage]?.[language] ?? IDEAS[stage] ?? []} /> : (
-          <div className="grid h-full place-items-center p-8 text-center text-muted">
-            <p>You are the customer.<br />Pick why the delivery failed and start the chat.<br />Answer in English, हिंदी, Hinglish or தமிழ்.</p>
-          </div>
+          <Example />
         )}
       </div>
 
@@ -64,15 +73,47 @@ export function Demo({ deskLink }: { deskLink?: (shipmentId: string) => void }) 
         {token && behind.data ? <BehindTheChat token={token} b={behind.data} deskLink={deskLink} /> : (
           <div className="p-5">
             <h2 className="font-semibold">Behind the chat</h2>
-            <ol className="mt-3 space-y-2.5 text-muted">
-              {["Rules read your message. AI helps only when they are unsure, and never sees an address.", "The assistant reads the plan back and waits for your yes.",
-                "It looks at the shipment again, then writes to the courier's system once.", "It checks that the change is really there before it says “done”."].map((t, i) => (
-                <li key={t} className="flex gap-3"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-[13px] font-semibold text-brand">{i + 1}</span>{t}</li>
+            <p className="text-[13px] text-muted">What happens in the example, and what you will see live.</p>
+            <ol className="mt-4">
+              {STEPS.map(([title, text], i) => (
+                <li key={title} className="relative flex gap-3 pb-4 last:pb-0">
+                  {i < STEPS.length - 1 && <span aria-hidden className="absolute top-7 bottom-0 left-3 w-px bg-line" />}
+                  <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-brand text-[13px] font-semibold text-white">{i + 1}</span>
+                  <span><span className="block font-medium">{title}</span><span className="text-muted">{text}</span></span>
+                </li>
               ))}
             </ol>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const STEPS = [
+  ["Read the message", "“kal nahi, parso” means the day after tomorrow. Rules read it. AI helps only when they are unsure, and never sees an address."],
+  ["Read it back", "Nothing happens before the customer says yes."],
+  ["Look, then write once", "If someone else changed the shipment meanwhile, it stops and asks again."],
+  ["Check, then say done", "Lost answers are retried with the same key, so the courier never gets two bookings."],
+];
+const EXAMPLE: ["me" | "them", string][] = [
+  ["them", "Hi Asha! We came to deliver your Wakefit order, but could not reach you. When should we come again?"], ["me", "kal nahi, parso shaam ko aana"],
+  ["them", "Please check kijiye:\n🚚 Delivery: Shukravaar, shaam\nKya yeh sahi hai?"], ["me", "haan"], ["them", "Ho gaya ✅ Hum Shukravaar shaam ko deliver karenge."],
+];
+
+/** A finished conversation, so that the page explains itself before anything is pressed. */
+function Example() {
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-3 bg-brand px-4 py-2.5 text-white">
+        <span aria-hidden className="grid size-9 place-items-center rounded-full bg-white/20 font-semibold">D</span>
+        <div className="flex-1"><p className="font-semibold">Dellivery</p><p className="text-[13px] text-white/75">About your Wakefit order</p></div>
+        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[13px]">Example</span>
+      </div>
+      <div className="flex-1 space-y-2 overflow-hidden p-3">
+        {EXAMPLE.map(([who, text]) => <p key={text} className={`w-fit max-w-[85%] rounded-lg px-3 py-2 whitespace-pre-line shadow-sm ${who === "me" ? "ml-auto bg-mine" : "bg-white"}`}>{text}</p>)}
+      </div>
+      <p className="bg-canvas px-4 py-3 text-center text-muted">Your turn: press <span className="font-medium text-ink">Start the chat</span> and answer as you like.</p>
     </div>
   );
 }
