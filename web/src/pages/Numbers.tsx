@@ -27,8 +27,8 @@ export function Numbers() {
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Tile label="Rescued" value={m.rescued_pct == null ? "–" : `${m.rescued_pct}%`} note={`${m.rescued} of ${m.contacted} contacted`} />
-          <Tile label="Cost per rescue" value={m.cost_per_rescue_inr == null ? "–" : rupees(m.cost_per_rescue_inr, 2)} note={`${rupees(m.cost_inr, 2)} in total. Limit is ₹10`} />
-          <Tile label="Median time to resolve" value={m.median_minutes_to_resolve == null ? "–" : minutes(m.median_minutes_to_resolve)} note={"From first message. Goal is under 2\u00a0h"} />
+          <Tile label="Cost per rescue" value={m.cost_per_rescue_inr == null ? "–" : rupees(m.cost_per_rescue_inr, 2)} note={`${rupees(m.cost_inr, 2)} in total. Limit is ₹10`} met={m.cost_per_rescue_inr == null ? undefined : m.cost_per_rescue_inr < 10} />
+          <Tile label="Median time to resolve" value={m.median_minutes_to_resolve == null ? "–" : minutes(m.median_minutes_to_resolve)} note={"From first message. Goal is under 2\u00a0h"} met={m.median_minutes_to_resolve == null ? undefined : m.median_minutes_to_resolve < 120} />
           <Tile label="Waiting for the desk" value={String(m.needs_desk)} note={`${m.with_person} taken over now`} />
         </div>
         <p className="max-w-prose text-muted">Rescued means the TMS has confirmed a new delivery slot. It does not yet mean delivered. The two boxes below answer that.</p>
@@ -98,8 +98,14 @@ export function Numbers() {
 
 const share = (n: number, of: number) => (of ? `${n} (${Math.round((100 * n) / of)}%)` : "–");
 
-function Tile({ label, value, note }: { label: string; value: string; note: string }) {
-  return <div className="card p-4"><p className="text-[13px] font-medium text-muted">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p><p className="mt-1 text-[13px] text-muted">{note}</p></div>;
+function Tile({ label, value, note, met }: { label: string; value: string; note: string; met?: boolean }) {
+  return (
+    <div className="card p-4">
+      <p className="text-[13px] font-medium text-muted">{label}</p>
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 text-2xl font-semibold">{value}{met !== undefined && <span className={`rounded-full px-2 py-0.5 text-[12px] font-medium ${met ? "bg-good/10 text-good-text" : "bg-warn/20 text-[#8a5a00]"}`}>{met ? "✓ on target" : "not there yet"}</span>}</p>
+      <p className="mt-1 text-[13px] text-muted">{note}</p>
+    </div>
+  );
 }
 
 function Bar({ label, n, of }: { label: string; n: number; of: number }) {
