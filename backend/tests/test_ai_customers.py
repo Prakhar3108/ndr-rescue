@@ -123,3 +123,51 @@ def test_the_llm_can_tell_that_a_day_belongs_to_the_story():
     rules = read("bhaiya aaj subah hi to le liya tha")
     got = merge(rules, Reading(intents=["already_received_or_paid"], day="none", slot="none", language="hinglish"), TODAY)
     assert got.dispute and not got.has_when
+
+
+@pytest.mark.parametrize("text", ["Please stop booking that date, I am away until 2 January", "pls stop changing my slot", "please stop asking the same question"])
+def test_stop_doing_something_is_not_stop(text):
+    """An opt-out is for good, so it has to be about our messages."""
+    assert not read(text).opt_out
+
+
+@pytest.mark.parametrize("text", ["please stop", "please stop now", "pls stop bhai", "please stop messaging me", "stop"])
+def test_a_plain_stop_still_counts(text):
+    assert read(text).opt_out
+
+
+async def test_somebody_who_is_away_too_long_gets_a_person(w):
+    awb = w.tms.add("DLV9005", "FUTURE_DELIVERY_REQUESTED")
+    conv, _ = await w.open(awb)
+    assert "3 days" in await w.say(conv, "I am travelling, only 2 January works")
+    assert "delivery team" in await w.say(conv, "No, 26 Dec will not work. Only on 2 January, please hold it")
+    assert not w.tms.events(awb)["REATTEMPT_SCHEDULED"]
+
+
+def test_already_got_it_and_paid():
+    f = read("Okay, thanks. I already got it this morning and paid the ₹399 cash on delivery.")
+    assert f.dispute and not f.has_when
+
+
+@pytest.mark.parametrize("text", ["दोबारा भेज दीजिए लेकिन डिलीवरी चार्ज माफ कर दीजिए", "bhej do lekin delivery charge maaf kar do"])
+def test_waiving_the_charge_is_a_discount_too(text):
+    assert read(text).asks_concession
+
+
+def test_sorry_is_not_a_discount():
+    assert not read("maaf karna, phone band tha. kal bhej do").asks_concession
+
+
+@pytest.mark.parametrize(("text", "line1", "landmark", "pincode"), [
+    ("फ्लैट बारह सौ चार लोटस हाइट्स बनेर रोड शेल पेट्रोल पंप के पीछे पिन कोड चार एक एक शून्य चार पांच", "फ्लैट बारह सौ चार लोटस हाइट्स बनेर रोड", "शेल पेट्रोल पंप", "411045"),
+    ("दरवाजा नंबर 18 कामराजर स्ट्रीट आविन दूध बूथ के पास पिन कोड 600042", "दरवाजा नंबर 18 कामराजर स्ट्रीट", "आविन दूध बूथ", "600042"),
+    ("नहीं सिविल लाइंस वाला पता गलत है बस दरवाजा नंबर 18 कामराजर स्ट्रीट आविन दूध बूथ के पास चेन्नई 600042", "दरवाजा नंबर 18 कामराजर स्ट्रीट", "आविन दूध बूथ", "600042"),
+    ("flat 12 lotus heights baner road near shell pump pin four one one zero four five", "flat 12 lotus heights baner road", "shell pump", "411045"),
+])
+def test_addresses_from_voice_typing(text, line1, landmark, pincode):
+    a = read(text, "address").address
+    assert (a.line1, a.landmark, a.pincode) == (line1, landmark, pincode)
+
+
+def test_a_phone_number_in_words_is_not_a_pincode():
+    assert not read("call me on nine eight seven six five four three two one zero", "address").address.pincode

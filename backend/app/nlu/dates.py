@@ -110,7 +110,7 @@ _PAST_AFTER = words(r"tha|thi|aaya|aya|gaya|aaye|kiya|bola|bheja", r"था|थ�
 # The verb next to a day tells whether it is part of the story or of the wish. English verbs come before the day,
 # Indian ones after it: "nobody came today", "aaj koi nahi aaya".
 _HAPPENED = (r"(?:did not|didn'?t|never|could not|couldn'?t|supposed)(?: to)?(?: \w+)?|came|went|waited|was|were|wasn'?t|weren'?t|had|missed|called|rang|knocked|visited|tried|received|"
-             r"reached|arrived|showed up|turned up|slept|forgot|saw|got (?:a|the|your|his|no) \w+")
+             r"reached|arrived|showed up|turned up|slept|forgot|saw|got (?:it|them|mine|(?:a|the|your|his|my|no) \w+)|paid|collected|handed|picked")
 _ASKED_FOR = (r"send|deliver|bring|come|drop|give|book|schedule|reschedule|arrange|try|please|pls|plz|kindly|can|could|prefer|want|need|make it|thinking|hoping|planning|asked|told|said")
 _SUITS = r"ok|okay|fine|good|great|better|best|perfect|works?|suits?|possible|convenient|free|available"
 _ENGLISH_VERB = re.compile(rf"(?<![a-z'])(?:(?P<past>{_HAPPENED})|(?P<wish>{_ASKED_FOR}))(?![a-z'])")
