@@ -179,7 +179,7 @@ def merge(rules: Frame, reading: Reading, today: date) -> Frame:
         day=day,
         day_too_far=too_far,
         slot=None if reading.slot == "none" else reading.slot,
-        address_wrong="change_address" in has,
+        address_wrong="change_address" in has and (rules.address_wrong or not (day or reading.slot != "none")),  # "I want to change it to Friday" is about the day
         address_fine="address_is_correct" in has,
         used_llm=True,
     )

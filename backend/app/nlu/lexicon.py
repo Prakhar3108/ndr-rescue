@@ -169,8 +169,9 @@ ADDRESS_WRONG = words(
     r"முகவரி (?:தவறு|தப்பு|மாறி|மாற்ற)|(?:புதிய|தவறான|பழைய) முகவரி|பின்கோடு தவறு|அட்ரஸ் (?:தப்பு|தவறு|மாறி|மாத்த)",
 )
 ADDRESS_FINE = words(
-    r"(?:address|pata|location)(?: \w+){0,2} (?:is (?:correct|right|fine|same|ok)|sahi hai|theek hai|thik hai|same hai|wahi hai|same|correct(?: dhan| hai)?)|same address|(?:wahi|same|purana) (?:address|pata)(?: \w+)?|nothing wrong with(?: \w+){0,2} address",
-    r"(?:पता|एड्रेस)(?: \S+)? (?:सही|ठीक|वही) है|(?:वही|सही) (?:पता|एड्रेस)(?: है)?",
+    r"(?:address|pata|location)(?: \w+){0,2} (?:is (?:correct|right|fine|same|ok)|sahi hai|theek hai|thik hai|same hai|wahi hai|same|correct(?: dhan| hai)?)|same address|(?:wahi|same|purana) (?:address|pata)(?: \w+)?|nothing wrong with(?: \w+){0,2} address|"
+    r"(?:address|pata)(?: \w+){0,3} (?:already|pehle se|saved)(?: \w+){0,3}|(?:saved|registered|pehle wal[aei]) (?:address|pat[ae])",
+    r"(?:पता|एड्रेस)(?: \S+)? (?:सही|ठीक|वही) है|(?:वही|सही) (?:पता|एड्रेस)(?: है)?|(?:पता|पते|एड्रेस)(?: \S+){0,3} पहले से(?: \S+)?|पहले (?:से|वाले|वाला)(?: \S+)? (?:पता|पते|एड्रेस)(?: \S+)?",
     r"முகவரி சரி|அதே முகவரி|அட்ரஸ் (?:சரி|கரெக்ட்)",
 )
 NO_LANDMARK = words(
