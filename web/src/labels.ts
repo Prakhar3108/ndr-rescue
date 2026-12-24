@@ -52,7 +52,7 @@ export function eventDetail(kind: string, d: Record<string, unknown>): string {
     case "WRITE_RETRIED": return `${ACTION[s("action")]}: ${(d.failures as string[]).length} failed ${(d.failures as string[]).length === 1 ? "try" : "tries"}, same key reused`;
     case "WRITE_REJECTED": return `${ACTION[s("action")]}: ${s("code")}`;
     case "WRITE_PENDING": return ACTION[s("action")] ?? "";
-    case "UNDERSTOOD": return Object.entries(d).filter(([k, v]) => v && !["next", "complaint", "no_visit"].includes(k)).map(([k, v]) => (v === true ? UNDERSTOOD[k] ?? k.replaceAll("_", " ") : Array.isArray(v) ? `gave ${v.join(", ")}` : k === "day" ? day(String(v)) : String(v))).join(" · ") || "nothing usable";
+    case "UNDERSTOOD": return Object.entries(d).filter(([k, v]) => v && !["next", "complaint", "no_visit", "message"].includes(k)).map(([k, v]) => (v === true ? UNDERSTOOD[k] ?? k.replaceAll("_", " ") : Array.isArray(v) ? `gave ${v.join(", ")}` : k === "day" ? day(String(v)) : String(v))).join(" · ") || "nothing usable";
     case "ARRIVAL_ASKED": return `Booked for ${day(s("date"))}, ${s("slot")}`;
     case "NOTE": return s("text");
     default: return s("reason") || s("why");

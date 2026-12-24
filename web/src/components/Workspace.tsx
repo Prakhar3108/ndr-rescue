@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Detail, type TmsShipment } from "../api";
 import { HELD, LANGUAGE, REASON, SLOTS, bookableDays, day, dayTime, describeWrite, eventDetail, eventTitle, rupees, time } from "../labels";
+import { English, EnglishSwitch, useEnglish } from "./English";
 import { Problem, State } from "./State";
 import { Why } from "./Why";
 
@@ -12,6 +13,7 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
     mutationFn: ({ path, body }: { path: string; body?: unknown }) => api<{ status?: string; code?: string; duplicate?: boolean }>(path, body ?? {}),
     onSettled: () => client.invalidateQueries(),
   });
+  const [inEnglish, flip] = useEnglish();
   if (detail.error && !detail.data) return <div className="flex-1"><Problem error={detail.error} retry={() => detail.refetch()} /></div>;
   if (!detail.data) return <p className="flex-1 p-8 text-center text-muted">Loading…</p>;
   const s = detail.data;
@@ -26,6 +28,7 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
             <h1 className="truncate text-base font-semibold">{s.customer}</h1>
             <p className="truncate text-[13px]"><State row={s} />{s.desk_reason && <span className="text-muted"> · {s.desk_reason}</span>}</p>
           </div>
+          {s.messages.some((m) => m.english) && <EnglishSwitch on={inEnglish} flip={flip} className={inEnglish ? "border-brand bg-brand-soft" : "border-line hover:bg-canvas"} />}
           {!s.conversation_id && s.status === "new" && (
             <button className="btn btn-main" disabled={act.isPending} onClick={() => act.mutate({ path: `/shipments/${s.id}/contact` })}>{act.isPending ? "Sending…" : "Send first message"}</button>
           )}
@@ -36,8 +39,8 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
           )}
         </div>
         {act.error && <p role="alert" className="border-b border-line bg-white px-4 py-2 text-bad">{(act.error as Error).message}</p>}
-        <Messages detail={s} />
-        <Composer detail={s} busy={act.isPending} send={(text) => act.mutateAsync({ path: `${conv}/messages`, body: { text } })} />
+        <Messages detail={s} inEnglish={inEnglish} />
+        <Composer detail={s} busy={act.isPending} takeOver={() => act.mutate({ path: `${conv}/takeover` })} send={(text) => act.mutateAsync({ path: `${conv}/messages`, body: { text } })} />
       </section>
       <aside aria-label="Shipment" className="w-full shrink-0 border-line bg-white xl:w-[360px] xl:overflow-y-auto xl:border-l">
         <Facts s={s} />
@@ -48,7 +51,8 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
   );
 }
 
-function Messages({ detail }: { detail: Detail }) {
+function Messages({ detail, inEnglish }: { detail: Detail; inEnglish: boolean }) {
+  const understood = new Map(detail.timeline.filter((e) => e.kind === "UNDERSTOOD").map((e) => [e.detail.message, eventDetail(e.kind, e.detail)]));
   const box = useRef<HTMLDivElement>(null);
   const count = detail.messages.length;
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [count]);
@@ -60,6 +64,8 @@ function Messages({ detail }: { detail: Detail }) {
           <div className={`max-w-[80%] rounded-lg px-3 py-2 shadow-sm ${m.sender === "customer" ? "bg-white" : "bg-mine"}`}>
             {m.sender !== "customer" && <p className="text-[12px] font-semibold text-muted">{m.sender === "human" ? m.author : "Assistant"}</p>}
             <p className="break-words whitespace-pre-wrap">{m.text}</p>
+            {inEnglish && <English text={m.english} />}
+            {m.sender === "customer" && understood.has(m.id) && <English text={`Understood: ${understood.get(m.id)}`} />}
             <p className="mt-0.5 text-right text-[11px] text-muted">{time(m.at)}</p>
           </div>
         </div>
@@ -68,16 +74,23 @@ function Messages({ detail }: { detail: Detail }) {
   );
 }
 
-function Composer({ detail, busy, send }: { detail: Detail; busy: boolean; send: (text: string) => Promise<unknown> }) {
+function Composer({ detail, busy, send, takeOver }: { detail: Detail; busy: boolean; send: (text: string) => Promise<unknown>; takeOver: () => void }) {
   const [text, setText] = useState("");
   const quick = useQuery({ queryKey: ["quick", detail.conversation_id, detail.language], enabled: detail.status === "human", staleTime: 60000,
     queryFn: () => api<{ label: string; text: string }[]>(`/conversations/${detail.conversation_id}/quick-replies`) });
   if (!detail.conversation_id) return null;
   if (detail.status !== "human")
-    return <p className="border-t border-line bg-white px-4 py-3 text-muted">{detail.status === "opted_out" ? "Nobody can message this customer any more." : detail.source === "eval" ? "This is an automated test. You can read it, but not step in." : detail.status === "desk" ? "The customer is waiting for a person. Take over to reply." : "The assistant is handling this. Take over to write yourself."}</p>;
+    return (
+      <p className="border-t border-line bg-white px-4 py-3 text-muted">
+        {detail.status === "opted_out" ? "Nobody can message this customer any more." : detail.source === "eval" ? "This is an automated test. You can read it, but not step in." : (
+          <>{detail.status === "desk" ? "The customer is waiting for a person." : "The assistant is handling this."} <button className="font-medium text-data hover:underline" disabled={busy} onClick={takeOver}>{detail.status === "desk" ? "Take over to reply" : "Take over to write yourself"}</button></>
+        )}
+      </p>
+    );
   const submit = () => { if (text.trim()) send(text).then(() => setText(""), () => undefined); };
   return (
     <form className="border-t border-line bg-white p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <p className="mb-1.5 text-[13px] text-muted">You are writing now, and the assistant stays quiet. Start with a ready-made reply in {LANGUAGE[detail.language ?? "en"]}, or write your own.</p>
       <div className="mb-2 flex flex-wrap gap-1.5" aria-label={`Ready-made replies in ${LANGUAGE[detail.language ?? "en"]}`}>
         {quick.data?.map((r) => <button key={r.label} type="button" title={r.text} onClick={() => setText(r.text)} className="rounded-full border border-line px-2.5 py-0.5 text-[13px] hover:bg-canvas">{r.label}</button>)}
       </div>

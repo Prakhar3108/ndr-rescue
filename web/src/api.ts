@@ -10,6 +10,7 @@ export interface Write {
 export interface TimelineEvent { id: number; kind: string; detail: Record<string, unknown>; actor: string; at: string }
 export interface Behind {
   awb: string; shipment_id: string; status: string; stage: string; language: string; outcome: string | null; reminded: boolean; booked: boolean; armed: boolean;
+  english: Record<string, string>; // message id -> the same reply in English
   timeline: TimelineEvent[]; writes: Write[];
 }
 export interface Slot { date: string; slot: string }
@@ -17,7 +18,7 @@ export interface Address { line1?: string; landmark?: string | null; city?: stri
 export interface Detail extends Row {
   remark: string; payment_mode: string; address: Address; items: { name: string; qty: number }[]; phone: string;
   chat_token: string | null; booked: Slot | null; cost_inr: number;
-  messages: { id: number; sender: "customer" | "agent" | "human"; author: string | null; text: string; at: string }[];
+  messages: { id: number; sender: "customer" | "agent" | "human"; author: string | null; text: string; english: string | null; at: string }[];
   timeline: TimelineEvent[]; writes: Write[];
   llm_calls: { model: string; sent: string; got: unknown; ok: boolean; cost_inr: number; ms: number; at: string }[];
 }
