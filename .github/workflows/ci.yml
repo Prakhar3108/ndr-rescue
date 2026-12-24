@@ -43,3 +43,16 @@ jobs:
           curl -fs localhost:8000/ | grep -q "NDR Rescue"
           docker exec app sh -c 'grep -qE "^Uid:[[:space:]]+[1-9]" /proc/1/status && [ "$(stat -c %U /var/data/ndr.db)" = app ]'
           docker restart app && up
+      - name: It also starts with what the free plan gives, a tenth of a processor and 512 MB
+        run: |
+          docker run -d -p 8001:8000 --name small --cpus 0.1 --memory 512m -e DEMO_MODE=true -e EVAL_HOOKS_ENABLED=true ndr-rescue
+          from=$(date +%s); since() { echo $(($(date +%s) - from)); }
+          until curl -fs -m 5 localhost:8001/healthz; do [ $(since) -lt 120 ] || { docker logs small; exit 1; }; sleep 1; done
+          echo "::notice::Ready after $(since) s, memory $(docker stats --no-stream --format '{{.MemUsage}}' small)"
+      - name: Seventeen customers on that small container, against the real TMS sandbox
+        continue-on-error: true # it depends on somebody else's server
+        run: |
+          docker run --rm --network host -v "$PWD/scripts:/scripts:ro" ndr-rescue python /scripts/live_check.py --url http://localhost:8001 > live.txt && failed=0 || failed=1
+          cat live.txt
+          echo "::notice::$(tail -1 live.txt), slowest reply $(grep -oE 'reply +[0-9.]+' live.txt | grep -oE '[0-9.]+' | sort -n | tail -1) s"
+          exit $failed
