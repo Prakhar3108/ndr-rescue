@@ -80,7 +80,7 @@ Set `EVAL_HOOKS_ENABLED=true`. Without it these routes do not exist.
 
 `render.yaml` is a Render blueprint: one Docker service on the free plan. In Render: **New → Blueprint →** this repository, then enter `OPENAI_API_KEY`, or leave it empty. The demo makes its own TMS sandbox key. Check it with `scripts/live_check.py --url https://<your-app>`.
 
-The free plan forgets everything on a restart, and puts a quiet service to sleep after 15 minutes (`KEEP_AWAKE` prevents that). A real pilot needs better: set `plan: 0.5c-512mb`, add a `disk` mounted at `/var/data`, and set `DATABASE_URL` to `sqlite+aiosqlite:////var/data/ndr.db` (about $7.25 a month). For PostgreSQL, set `DATABASE_URL` to its address.
+The free plan puts a quiet service to sleep after 15 minutes. The next visitor waits about a minute, and earlier chats are forgotten. Its 750 free hours a month are shared by all free services in one Render workspace. A real pilot needs better: set `plan: 0.5c-512mb`, add a `disk` mounted at `/var/data`, and set `DATABASE_URL` to `sqlite+aiosqlite:////var/data/ndr.db` (about $7.25 a month). For PostgreSQL, set `DATABASE_URL` to its address.
 
 ## Where things are
 

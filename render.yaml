@@ -1,6 +1,6 @@
 # Render blueprint: New > Blueprint > pick this repository. It asks for one thing, the OpenAI key, and works without it.
-# Runs on the free plan, which forgets its data on a restart: fine for a demo on sandbox data, not for a real pilot.
-# For that, use plan 0.5c-512mb and add a disk (see README).
+# Runs on the free plan, which sleeps after 15 quiet minutes and then forgets its data: fine for a demo on sandbox data,
+# not for a real pilot. For that, use plan 0.5c-512mb and add a disk (see README).
 services:
   - type: web
     name: ndr-rescue
@@ -24,8 +24,6 @@ services:
         value: rescue-demo
       - key: HOLDOUT_PCT
         value: "10"
-      - key: KEEP_AWAKE # the free plan sleeps after 15 quiet minutes
-        value: "true"
       - key: POLL_INTERVAL_S
         value: "900"
       - key: OPENAI_API_KEY

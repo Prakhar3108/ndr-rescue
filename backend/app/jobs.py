@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import urllib.request
 from datetime import timedelta
 
 from sqlalchemy import or_, select
@@ -26,16 +25,9 @@ class Jobs:
         self._every(30, self.agent.settle_pending)
         self._every(30, self.agent.remind_and_hand_over)
         self._every(300, self.agent.ask_if_arrived)
-        if self.settings.keep_awake and self.settings.public_url:
-            self._every(600, self.stay_awake)
         if self.settings.poll_enabled:
             self._every(self.settings.poll_interval_s, self.poll_and_contact)
             self._every(24 * 3600, self.register_webhook)
-
-    async def stay_awake(self) -> None:
-        """A sleeping service sends no reminders, and its next visitor waits a minute."""
-        address = f"{self.settings.public_url.rstrip('/')}/healthz"
-        await asyncio.to_thread(lambda: urllib.request.urlopen(address, timeout=30).close())
 
     async def demo_key(self) -> None:
         """The demo works out of the box: without a TMS key it makes its own sandbox tenant, and keeps it over restarts."""
