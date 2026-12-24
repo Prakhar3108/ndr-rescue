@@ -19,7 +19,7 @@ _RELATIVE: list[tuple[int, re.Pattern]] = [
     (2, words(
         r"(?:the )?day after (?:tomorrow|tmrw|tmr|tomo)|day after|overmorrow|parso+n?|parsu|naalai ?maru\w*|naala+n\w*|nalann\w*|naalanaiku|nalanaiku",
         r"परसों|परसो", r"நாளை ?மறுநாள்|நாளை ?மறுதினம்|மறுநாள்|நாளன்னைக்கு|நாளான்னைக்கு|நாளன்னிக்கு|நாளண்ணைக்கு")),
-    (1, words(r"tomorrow|tommorow|tommorrow|tomorow|tomorro|tmrw|tmr|tmw|tomo|2moro|next day|kal|naalai\w*|naalaiku|nalai\w*|nalaiku|naleku|nalaki",
+    (1, words(r"tomorrow|tommorow|tommorrow|tomorow|tomorro|tmrw|tmr|tmw|tomo|2moro|next day|kal|naalai\w*|naalaiku|naala(?:kku|ki|iki)?|nalai\w*|nalaiku|naleku|nalaki",
               r"कल", r"நாளை|நாளைக்கு|நாளைக்")),
     (0, words(r"today|2day|tonight|this (?:morning|afternoon|evening)|aaj|aj|innaiku|innaikku|innikku|inniki|indru|inru",
               r"आज", r"இன்று|இன்றைக்கு|இன்னைக்கு|இன்னிக்கு")),
@@ -62,8 +62,8 @@ _DATES = [
 ]
 
 _SLOTS: list[tuple[str, re.Pattern]] = [
-    ("morning", words(r"(?:before|by) (?:noon|lunch|midday|12(?: ?pm| noon)?)|(?:do?pa+ha+r|lunch) (?:se|ke) pehle|early (?:in the )?(?:day|morning)|forenoon",
-                      r"दोपहर (?:से|के) पहले", r"மதியத்துக்கு முன்|மதியத்திற்கு முன்")),
+    ("morning", words(r"(?:before|by) (?:noon|lunch|midday|12(?: ?pm| noon)?)|(?:do?pa+ha+r|lunch)(?: ke| me| mein)?(?: 12 *(?:baje)?)? (?:se|ke) pehle|ma[td]h?iya\w* 12 *mani\w* *(?:munn\w*|kulla)|early (?:in the )?(?:day|morning)|forenoon",
+                      r"दोपहर(?: के| में)?(?: 12 *(?:बजे)?)? (?:से|के) पहले", r"மதியத்துக்கு முன்|மதியத்திற்கு முன்|மதியம் 12 *மணிக்கு(?:ள்| ?முன்)")),
     ("afternoon", words(r"after ?-?noon|noon|lunch(?: ?time)?|second half|2nd half|do?pa+ha+r|dope?ha?r|dupa?her|dupahar|mathiyam\w*|madhiyam\w*|mathiyanam|mathyanam",
                         r"दोपहर", r"மதியம்|மதியத்|பிற்பகல்|மத்தியான")),
     ("morning", words(r"morning|mrng|mornin|first half|1st half|subah?|subha|subeh|savere|sawere|kaalai\w*|kalaila|kalai", r"सुबह|सवेरे|प्रातः", r"காலை")),
@@ -391,6 +391,8 @@ def _drop_negated(text: str, mentions: list[tuple]) -> list[tuple]:
             english = neg[0].split()[-1] in ("not", "won't", "can't", "doesn't", "isn't", "possible", "busy")
             if before and neg.start() - mentions[before[-1]][1] <= 28 and not (english and after):
                 dropped.add(before[-1])
+        for i in [i for i in inside if i in dropped and mentions[i][3] == "day"]:  # "not Thursday the 24th" names one day twice
+            dropped.update(j for j in inside if mentions[j][2] == mentions[i][2])
     return [m for i, m in enumerate(mentions) if i not in dropped]
 
 
