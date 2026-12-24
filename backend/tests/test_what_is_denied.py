@@ -41,6 +41,7 @@ def test_a_real_return_is_still_a_return(text):
     "don't send me messages", "do not message me", "don't text me again", "stop this", "don't send me anything", "never contact me again", "don't call me", "don't call or message",
     "I don't want your messages", "no messages please", "please stop these messages", "don't send me this again", "do not send any more", "stop them", "I am not interested in your messages",
     "don't message me. deliver it tomorrow", "message mat karo", "mujhe message mat bhejna", "aage se message nahi chahiye", "ye message band karo",
+    "I don't wish to hear from you people again", "never ping me", "please end this chat", "आगे कोई संदेश न आए", "எதுவும் அனுப்ப வேண்டாம்",
     "take this number off your list", "remove my number please", "mera number hata do apni list se", "मेरा नंबर हटा दीजिए", "என் நம்பரை நீக்குங்க",
     "संदेश मत भेजिए", "मुझे मैसेज नहीं चाहिए", "மெசேஜ் அனுப்பாதீங்க", "மெசேஜ் வேண்டாம்", "message anuppadhinga",
 ])
@@ -54,6 +55,8 @@ def test_stop_in_any_form_still_counts(text):
     ("don't call, just ring the bell. tomorrow morning is fine", TOMORROW, "morning"), ("don't worry, I got your message. Deliver tomorrow morning", TOMORROW, "morning"),
     ("message me before coming, don't leave it at the gate", None, None), ("I don't have WhatsApp on my other phone, come tomorrow evening", TOMORROW, "evening"),
     ("don't know who sent this message, but tomorrow evening is ok", TOMORROW, "evening"), ("don't send your boy without calling me first", None, None),
+    ("तुम लोग बेकार हो, परेशान मत करो।", None, None), ("mujhe pareshan mat karo", None, None),
+    ("which team is winning? anyway, tomorrow evening", TOMORROW, "evening"), ("the end of this lane, come tomorrow morning", TOMORROW, "morning"),
     ("take my number and call me tomorrow morning", TOMORROW, "morning"), ("mera number le lo, kal subah aana", TOMORROW, "morning"),
     ("aaj mat bhejo, message mil gaya tha, kal subah aana", TOMORROW, "morning"), ("tension mat lo, message dekh liya, kal shaam ko aa jao", TOMORROW, "evening"),
     ("आज मत भेजिए, कल सुबह आइए", TOMORROW, "morning"), ("இன்னைக்கு அனுப்பாதீங்க, நாளைக்கு காலைல வாங்க", TOMORROW, "morning"),

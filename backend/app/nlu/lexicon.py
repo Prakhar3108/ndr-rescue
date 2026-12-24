@@ -114,7 +114,7 @@ CONCESSION = words(
 HUMAN = words(
     r"(?:talk|speak|connect|chat|transfer)(?: \w+){0,3} (?:human|agent|person|someone|executive|manager|representative|support|team|supervisor|insaan)|"
     r"(?:real|actual) (?:person|human)|human(?: agent)?|customer (?:care|support|service)|call me(?: back)?|(?:agent|manager|insaan|aadmi|executive|kisi)(?: \w+)? (?:se|ko) (?:baat|connect|call)(?: \w+)?|"
-    r"baat (?:kara\w*|karni|karwa\w*)(?: \w+)?|call (?:kar\w*|pannu\w*|back)|phone kar\w*|manager|supervisor|team|complaint|legal action|consumer court|police",
+    r"baat (?:kara\w*|karni|karwa\w*)(?: \w+)?|call (?:kar\w*|pannu\w*|back)|phone kar\w*|manager|supervisor|(?:your|the|delivery|support|customer|care) team(?! (?:is|are|was|won|will|india))|^\W*team\W*$|complaint|legal action|consumer court|police",
     r"(?:किसी|एजेंट|मैनेजर|इंसान|आदमी|अधिकारी)(?: \S+)? (?:से|को) (?:बात|कॉल)(?: \S+)?|बात (?:करा|करनी|करवा)\S*(?: \S+)?|कस्टमर केयर|(?:कॉल|फोन) (?:करो|कीजिए|करें|कर दो)|शिकायत|मैनेजर",
     r"(?:மனித|ஆள|மேனேஜர|ஏஜெண்ட|அதிகாரி|யாரிட|யாராவது|ஒருவரிட)\S*(?: \S+)? (?:பேச|பேசணும்)|கஸ்டமர் கேர்|(?:கால்|போன்) (?:பண்ணு|செய்யு)|புகார்|மேனேஜர்",
 )

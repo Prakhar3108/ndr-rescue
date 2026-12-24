@@ -14,15 +14,17 @@ _END = r"(?= ?(?:$|[,.!?;।\n]|please|pls|plz|again|any ?more))"
 _ORDERS_US_TO_STOP = words(
     r"unsubscribe|opt ?-?out|stop ?all|(?:please |pls |plz )?stop (?:it|this|that|them|these|those|now|please|pls)|"
     r"stop (?:sending|messaging|texting|contacting|calling|spamming|whatsapp\w*|messages?|msgs?|texts?|bhejna|karo|kar do|all)(?: \w+){0,3}|(?:please |pls |plz )stop|"
-    rf"{_NOT} (?:ever )?(?:message|msg|text|contact|whatsapp|sms|spam)(?: \w+){{0,3}}|{_NOT} (?:ever )?(?:bother|disturb|trouble) (?:me|us)(?: \w+){{0,2}}|"
+    rf"{_NOT} (?:ever )?(?:message|msg|text|contact|whatsapp|sms|spam|ping)(?: \w+){{0,3}}|{_NOT} (?:ever )?(?:want|wish|like|care) to hear (?:from|about)(?: \w+){{0,3}}|(?:end|close) (?:this|the) (?:chat|conversation)|"
+    rf"{_NOT} (?:ever )?(?:bother|disturb|trouble) (?:me|us)(?: \w+){{0,2}}|"
     rf"{_NOT} (?:ever )?send(?: me| us)?(?: (?:anything|any ?more|any|more|again|these|those|such|so many|this again|spam|stuff|like this)(?: \w+){{0,3}})?{_END}|"
     r"(?:remove|delete) (?:me|(?:my|this) (?:number|name|contact))(?: \w+){0,3}|take (?:me|(?:my|this) (?:number|name|contact)) (?:off|out)(?: \w+){0,3}|leave me alone|"
     r"(?:number|naam|name) (?:ko )?(?:hata|nikal|delete|remove) ?(?:do|dijiye|dena|de|karo|kar do|pannunga)(?: \w+){0,2}|(?:number|name)(?:a|ai)? (?:neekk?\w*|eduth(?:u|i)du\w*)|"
     r"(?:message|msg|whatsapp)s? (?:mat|nahi+n?) (?:karo|karna|kare|karein|bhejo|bhejna|bheje|bhejein)|(?:mat|nahi+n?) (?:karo|bhejo|bhejna) (?:message|msg)s?|"
-    r"(?:band|bandh) (?:karo|kar do|kijiye) (?:ye |yeh )?(?:message|msg)s?|(?:band|bandh) karo(?: ye| yeh| yaar)?|niruth?thu\w*|niruthu\w*",
-    r"स्टॉप|बंद (?:करो|करें|कीजिए)|(?:नंबर|नाम) (?:को )?(?:हटा|निकाल|डिलीट) ?(?:दो|दीजिए|देना|दें|करो|कीजिए|कर दो)",
-    r"ஸ்டாப்|நிறுத்து|நிறுத்த|(?:நம்பர|எண்ண|பெயர)\S* (?:நீக்கு|நீக்கி|எடுத்துடு|எடுத்திடு|எடுத்துரு|டெலீட்)",
+    r"(?:band|bandh) (?:karo|kar do|kijiye) (?:ye |yeh )?(?:message|msg)s?|(?:band|bandh) karo(?: ye| yeh| yaar)?|niruth?thu\w*|niruthu\w*|(?:kuch|edhuvum|ethuvum) (?:bhi )?(?:mat|na) bhej\w*|(?:edhuvum|ethuvum) anuppa (?:venda+m?|vena+m)",
+    r"स्टॉप|बंद (?:करो|करें|कीजिए)|(?:मैसेज|मेसेज|संदेश) न(?:हीं)? (?:आए|आएं|आना|आने)(?: \S+)?|(?:नंबर|नाम) (?:को )?(?:हटा|निकाल|डिलीट) ?(?:दो|दीजिए|देना|दें|करो|कीजिए|कर दो)",
+    r"ஸ்டாப்|நிறுத்து|நிறுத்த|எதுவும் அனுப்ப(?:\u0bbeத| வேண்டா| வேணா)|(?:நம்பர|எண்ண|பெயர)\S* (?:நீக்கு|நீக்கி|எடுத்துடு|எடுத்திடு|எடுத்துரு|டெலீட்)",
 )
+# "Don't bother me" is anger too: the client's own sample chats close it politely, without an opt-out.
 # "stop wasting my time" is anger, "stop by tomorrow" an invitation, "bus stop" a landmark, "stop the delivery" a return
 _OTHER_STOPS = words(
     r"stop (?:wast\w+|being|lying|by|at|near|ke|ki|par|pe|playing|irritating|bothering|(?:the |this |my |that )?(?:delivery|order|parcel|package|shipment))|"
