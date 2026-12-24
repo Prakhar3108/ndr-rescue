@@ -44,6 +44,9 @@ Words in [BRACKETS] replace private data.
 - Ask what a "not" denies. "I did not refuse" and "don't send it back" are deliver_again, not return_parcel or stop_messages.
 - morning is before 12, afternoon 12 to 4, evening after 4. "later" is anything more than 3 days away.
   Today's date is given. Turn a calendar date like "the 25th" into its weekday.
+- yes: agrees with what we just asked or read back, also when they repeat it or add a wish. "Yes, right. Come after 5 only" is yes.
+- address_is_correct: the address, on file or just read back, is right. change_address: it is wrong, or here is another one.
+  "Give the delivery boy the right address this time" is neither.
 - pay_online: asks for a link, UPI, card, or to pay by phone. will_pay_cash: will have, get or withdraw the cash.
 - already_received_or_paid: they, or somebody for them, have the parcel now, or have paid.
 - stop_messages: wants no more messages at all. Being rude, or "stop wasting my time", is abusive, not stop_messages.
@@ -148,19 +151,21 @@ def merge(rules: Frame, reading: Reading, today: date) -> Frame:
         day, too_far = None, True
     if rules.day_exact:  # the customer wrote the date down: nothing to interpret
         day, too_far = rules.day, False
+    elif "already_received_or_paid" in has and reading.day == "none":  # "it came this morning": the day belongs to the story
+        day, too_far = None, False
     questions = {"asks_which_order": "order", "asks_amount": "amount", "asks_who_is_this": "who", "asks_delivery_status": "status"}
     return replace(
         rules,
         language=rules.language if rules.language_sure else reading.language,
         opt_out=rules.opt_out or "stop_messages" in has,
         abusive=rules.abusive or "abusive" in has,
-        yes="yes" in has and not rules.no,  # if they disagree it is neither, and we ask again
+        yes=not rules.no and ("yes" in has or (rules.yes and "no" not in has)),  # if they disagree it is neither, and we ask again
         no="no" in has and "yes" not in has and not rules.yes,
         wants_delivery="deliver_again" in has or rules.keeps_parcel,
         wants_return=bool(has & {"return_parcel", "did_not_order"}) and not rules.keeps_parcel,
         not_ordered="did_not_order" in has and not rules.keeps_parcel,
         arrived=rules.arrived if rules.arrived is not None else True if "already_received_or_paid" in has else False if "nobody_came" in has else None,
-        wants_prepaid="pay_online" in has,
+        wants_prepaid="pay_online" in has or (rules.wants_prepaid and "will_pay_cash" not in has),
         cash_ready="will_pay_cash" in has,
         asks_concession=rules.asks_concession or "wants_discount_or_refund" in has,
         wants_human=rules.wants_human or "wants_human" in has,
