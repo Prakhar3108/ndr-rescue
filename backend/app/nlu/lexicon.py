@@ -110,8 +110,8 @@ NO_CASH = words(
 )
 CONCESSION = words(
     r"discounts?|\d+ ?% ?(?:off|discount)?|\d+ (?:percent|rupees off)|coupons?|promo ?codes?|cash ?back|offers?|refunds?(?: \w+)?|money back|compensat\w+|free (?:delivery|shipping|gift|me|mein|la)|"
-    r"(?:reduce|lower|less|kam) (?:the )?(?:price|amount|rate|paise|paisa|karo|kar do|kijiye)|kuch kam|sasta|paise? wa+pa+s|paisa wa+pa+s|muft|kammi|thallupadi|freebie|waive\w*",
-    r"छूट|डिस्काउंट|रिफंड|रिफ़ंड|ऑफर|कूपन|कैशबैक|पैसे? वापस|मुफ्त|फ्री|(?:दाम|कीमत|पैसे|रेट) कम|कम (?:करो|कर दो|कीजिए|कर दीजिए)|मुआवजा",
+    r"(?:reduce|lower|less|kam) (?:the )?(?:price|amount|rate|paise|paisa|karo|kar do|kijiye)|kuch kam|charges?(?: \w+)? (?:maaf|hata\w*|free|kam|mat lo\w*)(?: \w+){0,2}|sasta|paise? wa+pa+s|paisa wa+pa+s|muft|kammi|thallupadi|freebie|waive\w*",
+    r"छूट|डिस्काउंट|रिफंड|रिफ़ंड|ऑफर|कूपन|कैशबैक|पैसे? वापस|मुफ्त|फ्री|(?:दाम|कीमत|पैसे|रेट) कम|कम (?:करो|कर दो|कीजिए|कर दीजिए)|मुआवजा|चार्ज\S*(?: \S+)? (?:माफ|हटा|कम)\S*(?: \S+){0,2}",
     r"தள்ளுபடி|டிஸ்கவுண்ட்|ரீஃபண்ட்|ரீபண்ட்|ரிஃபண்ட்|பணத்தை? திரும்ப|பணம் திரும்ப|இலவச|ஆஃபர்|விலை குறை|கேஷ்பேக்|இழப்பீடு",
 )
 HUMAN = words(
