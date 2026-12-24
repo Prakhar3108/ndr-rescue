@@ -37,7 +37,7 @@ export interface Metrics {
 }
 export interface Brand { brand: string; tone: string; allowed_actions: string[]; languages: string[]; contact_from_hour: number; contact_until_hour: number; ask_if_arrived: boolean }
 export interface EvalSet { total: number; passed: number; accuracy_pct: number; breakdown: Record<string, { total: number; passed: number }> }
-export interface EvalReport { llm?: string; samples?: EvalSet; hard?: EvalSet; heldout?: EvalSet; heldout2?: EvalSet; heldout3?: EvalSet; heldout4?: EvalSet }
+export interface EvalReport { llm?: string; samples?: EvalSet; hard?: EvalSet; heldout?: EvalSet; heldout2?: EvalSet; heldout3?: EvalSet; heldout4?: EvalSet; heldout5?: EvalSet }
 export interface ChatView { brand: string; opted_out: boolean; messages: { id: number; from: "me" | "them"; human: boolean; text: string; at: string }[] }
 
 const TOKEN = "ndr-token", NAME = "ndr-name";

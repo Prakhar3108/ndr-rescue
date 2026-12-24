@@ -20,7 +20,11 @@
 | Rules only | 32 of 58 (55%) | ₹0 |
 | **Rules and LLM** (`gpt-6-luna`) | **50 of 58 (86%)** | ₹0.27 for 42 messages |
 
-The LLM caught every STOP that the rules missed. The rules still have the last word on denied refusals and on addresses, which never leave our server.
+The LLM caught every STOP that the rules missed. The rules still have the last word on denied refusals, on written dates, and on addresses, which never leave our server.
+
+That run also showed what was missing: the model did not know today's date, so it booked "the 25th" for the 26th. Since those fixes, all 717 conversations pass with the LLM, for ₹0.55 in total. That is a check against regressions, not a measure of new wording: for that, trust the 86%.
+
+**It cannot run away with the money.** At most ₹5 a day (`LLM_DAILY_BUDGET_INR`), and ten minutes of silence after the provider refuses a key or a payment. The rules carry on alone.
 
 ¹ 17 of the sample failures and some of the hard ones were a bug in the evaluator: it searched the customer's words for promises too.
 

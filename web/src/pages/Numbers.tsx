@@ -4,7 +4,7 @@ import { api, type EvalReport, type Metrics } from "../api";
 import { Problem } from "../components/State";
 import { LANGUAGE, OUTCOME, REASON, minutes, rupees } from "../labels";
 
-const SETS = [["samples", "300 sample conversations"], ["hard", "Hard cases"], ["heldout", "Held-out set 1"], ["heldout2", "Held-out set 2"], ["heldout3", "Held-out set 3"], ["heldout4", "Held-out set 4"]] as const;
+const SETS = [["samples", "300 sample conversations"], ["hard", "Hard cases"], ["heldout", "Held-out set 1"], ["heldout2", "Held-out set 2"], ["heldout3", "Held-out set 3"], ["heldout4", "Held-out set 4"], ["heldout5", "Held-out set 5, indirect wording"]] as const;
 
 export function Numbers() {
   const [source, setSource] = useState("");
@@ -88,7 +88,7 @@ export function Numbers() {
           <section className="card p-4">
             <h2 className="mb-2 font-semibold">Accuracy on test conversations</h2>
             {SETS.map(([k, label]) => { const s = ev.data?.[k]; return s && <p key={k} className="flex justify-between border-t border-line py-1.5 first-of-type:border-0"><span>{label}</span><span className="tabular-nums">{s.passed} of {s.total}</span></p>; })}
-            <p className="mt-2 text-[13px] text-muted">Scores after tuning. On first contact with new wording the rules alone got 82 to 91%. See docs/evaluation.md.</p>
+            <p className="mt-2 text-[13px] text-muted">Scores after tuning, with {ev.data?.llm ?? "the rules"}. The honest numbers are the first runs on new wording: 82 to 91% with rules alone, and on very indirect wording 55% with rules, 86% with the LLM.</p>
           </section>
         </div>
       </div>

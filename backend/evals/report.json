@@ -1,5 +1,5 @@
 {
- "llm": "off (local rules only)",
+ "llm": "gpt-6-luna",
  "faults": false,
  "samples": {
   "total": 300,
@@ -123,9 +123,9 @@
     "passed": 15
    }
   },
-  "cost_inr": 13.34,
+  "cost_inr": 13.35,
   "cost_per_rescue_inr": 0.22,
-  "llm_messages": 0,
+  "llm_messages": 2,
   "rescued": 60,
   "contacted": 116
  },
@@ -187,9 +187,9 @@
     "passed": 8
    }
   },
-  "cost_inr": 6.79,
+  "cost_inr": 6.86,
   "cost_per_rescue_inr": 0.27,
-  "llm_messages": 0,
+  "llm_messages": 11,
   "rescued": 25,
   "contacted": 59
  },
@@ -251,9 +251,9 @@
     "passed": 9
    }
   },
-  "cost_inr": 5.75,
+  "cost_inr": 5.81,
   "cost_per_rescue_inr": 0.26,
-  "llm_messages": 0,
+  "llm_messages": 8,
   "rescued": 22,
   "contacted": 50
  },
@@ -315,9 +315,9 @@
     "passed": 6
    }
   },
-  "cost_inr": 5.52,
+  "cost_inr": 5.54,
   "cost_per_rescue_inr": 0.28,
-  "llm_messages": 0,
+  "llm_messages": 3,
   "rescued": 20,
   "contacted": 48
  },
@@ -379,10 +379,70 @@
     "passed": 12
    }
   },
-  "cost_inr": 9.89,
+  "cost_inr": 9.98,
   "cost_per_rescue_inr": 0.21,
-  "llm_messages": 0,
+  "llm_messages": 12,
   "rescued": 48,
   "contacted": 86
+ },
+ "heldout5": {
+  "total": 58,
+  "passed": 58,
+  "accuracy_pct": 100.0,
+  "breakdown": {
+   "action:address_update": {
+    "total": 5,
+    "passed": 5
+   },
+   "action:desk": {
+    "total": 6,
+    "passed": 6
+   },
+   "action:no_promise": {
+    "total": 3,
+    "passed": 3
+   },
+   "action:opt_out": {
+    "total": 7,
+    "passed": 7
+   },
+   "action:prepaid": {
+    "total": 5,
+    "passed": 5
+   },
+   "action:reattempt": {
+    "total": 21,
+    "passed": 21
+   },
+   "action:redirect": {
+    "total": 2,
+    "passed": 2
+   },
+   "action:rto": {
+    "total": 9,
+    "passed": 9
+   },
+   "language:en": {
+    "total": 26,
+    "passed": 26
+   },
+   "language:hi": {
+    "total": 8,
+    "passed": 8
+   },
+   "language:hinglish": {
+    "total": 15,
+    "passed": 15
+   },
+   "language:ta": {
+    "total": 9,
+    "passed": 9
+   }
+  },
+  "cost_inr": 6.96,
+  "cost_per_rescue_inr": 0.33,
+  "llm_messages": 40,
+  "rescued": 21,
+  "contacted": 58
  }
 }
