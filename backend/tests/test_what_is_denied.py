@@ -67,6 +67,12 @@ def test_not_every_dont_is_a_stop(text, day, slot):
     assert (f.day and f.day.day, f.slot) == (day, slot)
 
 
+@pytest.mark.parametrize("text", ["it's my brother's birthday", "that's not what I asked", "what's this", "he's out"])
+def test_the_s_in_its_is_not_a_yes(text):
+    assert not read(text).yes
+    assert read("s").yes and read("S").yes  # but people do type just that
+
+
 @pytest.mark.parametrize("text,day,slot", [
     ("Nobody came today. Send it tomorrow evening", TOMORROW, "evening"), ("nobody came today please send tomorrow morning", TOMORROW, "morning"),
     ("your guy did not come today, bring it on friday afternoon", FRIDAY, "afternoon"), ("I waited at home all day today", None, None),

@@ -57,7 +57,7 @@ def words(latin: str = "", hindi: str = "", tamil: str = "") -> re.Pattern:
     """
     parts = []
     if latin:
-        parts.append(rf"(?<![a-z0-9])(?:{latin})(?![a-z0-9])")
+        parts.append(rf"(?<![a-z0-9'])(?:{latin})(?![a-z0-9])")  # the "s" of "it's" is not the "s" people type for yes
     if hindi:
         parts.append(rf"(?<![\u0900-\u0963\u0970-\u097f])(?:{_one_spelling(hindi)})(?![\u0900-\u0963\u0970-\u097f])")
     if tamil:
