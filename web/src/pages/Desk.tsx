@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useDeferredValue, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Brand, type Metrics, type Row } from "../api";
-import { Problem, State } from "../components/State";
+import { ErrorBoundary, Problem, State } from "../components/State";
 import { Workspace } from "../components/Workspace";
 import { REASON_ICON } from "../components/reasons";
 import { LANGUAGE, REASON, ago, minutes, rupees, stateOf } from "../labels";
@@ -117,7 +117,7 @@ export function Desk() {
           </div>
         )}
       </section>
-      {id ? <Workspace key={id} id={id} onBack={() => go("/")} /> : (
+      {id ? <ErrorBoundary key={id}><Workspace id={id} onBack={() => go("/")} /></ErrorBoundary> : (
         <Start m={metrics.data} first={state === "desk" ? list.data?.rows[0]?.id : undefined} open={(x) => go(`/s/${x}`)} show={setState} />
       )}
     </div>

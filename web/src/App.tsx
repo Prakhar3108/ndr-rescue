@@ -46,6 +46,7 @@ export function App() {
 
 function Shell({ demo }: { demo: boolean }) {
   const { pathname } = useLocation();
+  const page = pathname.startsWith("/s/") ? "/" : pathname; // opening a case keeps the list as it is: filter, search and place
   const link = ({ isActive }: { isActive: boolean }) =>
     `rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${isActive ? "bg-white/15 text-white" : "text-white/75 hover:text-white"}`;
   return (
@@ -61,7 +62,7 @@ function Shell({ demo }: { demo: boolean }) {
         <span className="ml-auto hidden text-white/75 md:block">{session.name()}</span>
         <button className="whitespace-nowrap text-white/75 hover:text-white" onClick={() => { session.clear(); window.dispatchEvent(new Event("signed-out")); }}>Sign out</button>
       </header>
-      <main className="min-h-0 flex-1"><ErrorBoundary key={pathname}><Outlet /></ErrorBoundary></main>
+      <main className="min-h-0 flex-1"><ErrorBoundary key={page}><Outlet /></ErrorBoundary></main>
     </div>
   );
 }
