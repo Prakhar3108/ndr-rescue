@@ -47,7 +47,7 @@ jobs:
         run: |
           docker run -d -p 8001:8000 --name small --cpus 0.1 --memory 512m -e DEMO_MODE=true -e EVAL_HOOKS_ENABLED=true ndr-rescue
           from=$(date +%s); since() { echo $(($(date +%s) - from)); }
-          until curl -fs -m 5 localhost:8001/healthz; do [ $(since) -lt 120 ] || { docker logs small; exit 1; }; sleep 1; done
+          until curl -fs -m 5 -o /dev/null localhost:8001/healthz; do [ $(since) -lt 120 ] || { docker logs small; exit 1; }; sleep 1; done
           echo "::notice::Ready after $(since) s, memory $(docker stats --no-stream --format '{{.MemUsage}}' small)"
       - name: Seventeen customers on that small container, against the real TMS sandbox
         continue-on-error: true # it depends on somebody else's server
