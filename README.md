@@ -54,10 +54,7 @@ flowchart LR
 Needs Python 3.12+, [uv](https://docs.astral.sh/uv/) and Node 22+.
 
 ```bash
-curl -X POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants \
-  -H 'content-type: application/json' -d '{"name":"my-test"}'      # gives you a TMS key
-
-cp .env.example backend/.env                                       # paste the key as TMS_API_KEY
+cp .env.example backend/.env                                       # set DEMO_MODE=true: it makes its own TMS sandbox key
 (cd web && npm ci && npm run build && cp -r dist ../backend/static)
 cd backend && uv sync && uv run uvicorn app.asgi:app
 ```
@@ -81,9 +78,9 @@ Set `EVAL_HOOKS_ENABLED=true`. Without it these routes do not exist.
 
 ## Deploy
 
-`render.yaml` is a Render blueprint: one Docker service on the free plan. In Render: **New → Blueprint →** this repository, then enter `TMS_API_KEY` and, if you have one, `OPENAI_API_KEY`. Check it with `scripts/live_check.py --url https://<your-app>`.
+`render.yaml` is a Render blueprint: one Docker service on the free plan. In Render: **New → Blueprint →** this repository, then enter `OPENAI_API_KEY`, or leave it empty. The demo makes its own TMS sandbox key. Check it with `scripts/live_check.py --url https://<your-app>`.
 
-The free plan sleeps after 15 quiet minutes, so the next visitor waits about a minute, and it forgets everything on a restart. A real pilot needs neither: set `plan: 0.5c-512mb`, add a `disk` mounted at `/var/data`, and set `DATABASE_URL` to `sqlite+aiosqlite:////var/data/ndr.db` (about $7.25 a month). For PostgreSQL, set `DATABASE_URL` to its address.
+The free plan forgets everything on a restart, and puts a quiet service to sleep after 15 minutes (`KEEP_AWAKE` prevents that). A real pilot needs better: set `plan: 0.5c-512mb`, add a `disk` mounted at `/var/data`, and set `DATABASE_URL` to `sqlite+aiosqlite:////var/data/ndr.db` (about $7.25 a month). For PostgreSQL, set `DATABASE_URL` to its address.
 
 ## Where things are
 

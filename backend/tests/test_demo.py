@@ -105,3 +105,13 @@ async def test_without_a_key_and_without_demo_mode_nothing_is_made_up(make_world
 async def test_without_demo_mode_there_is_no_demo(w):
     assert (await w.http.post("/api/demo/start", json={"reason_code": "ADDRESS_ISSUE"})).status_code in (404, 405)
     assert (await w.http.get("/api/login-info")).json() == {"demo": False, "demo_password": None}
+
+
+async def test_staying_awake_visits_our_own_address(w, monkeypatch):
+    import urllib.request
+
+    seen = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: seen.append(url) or type("R", (), {"close": lambda _s: None})())
+    w.app.state.settings.public_url = "https://ndr.example/"
+    await w.app.state.jobs.stay_awake()
+    assert seen == ["https://ndr.example/healthz"]

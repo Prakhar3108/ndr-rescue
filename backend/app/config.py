@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     ops_password: str = "rescue-demo"
     demo_mode: bool = False  # true shows the password on the login page: only for a public demo
     webhook_secret: str = ""
+    keep_awake: bool = False  # for hosts that put a quiet service to sleep: visit our own address every ten minutes
     public_url: str = Field("", validation_alias=AliasChoices("public_url", "render_external_url"))  # where the TMS can reach us
 
     @property
