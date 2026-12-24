@@ -111,3 +111,16 @@ async def test_brand_settings_round_trip(desk):
     assert (await w.http.put("/api/brands/Plum", json=body)).status_code == 200
     assert {"brand": "Plum", **body} in (await w.http.get("/api/brands")).json()
     assert (await w.http.put("/api/brands/Plum", json={**body, "tone": "rude"})).status_code == 422
+
+
+async def test_automated_tests_do_not_wait_in_the_desks_queue(desk):
+    w = desk
+    for awb in ("DLV1", "DLV2"):
+        w.tms.add(awb, "CUSTOMER_NOT_REACHABLE", "en")
+    test, _ = await w.open("DLV1")
+    real = (await w.agent.start("DLV2", KEY))[0].id
+    for conv in (test, real):
+        await w.say(conv, "I want to talk to a person")
+    queue = (await w.http.get("/api/shipments?state=desk")).json()["rows"]
+    assert [r["awb"] for r in queue] == ["DLV2"] and (await w.http.get("/api/metrics")).json()["needs_desk"] == 1
+    assert {r["awb"] for r in (await w.http.get("/api/shipments")).json()["rows"]} == {"DLV1", "DLV2"}  # still there to read

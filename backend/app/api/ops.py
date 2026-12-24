@@ -47,6 +47,8 @@ async def shipments(request: Request, state: str = "", reason: str = "", languag
         query = query.where(Conversation.outcome == state)
     elif state:
         query = query.where(Conversation.status == state)
+        if state == "desk":  # nobody may step into an automated test, so it does not wait for anybody
+            query = query.where(Conversation.source != "eval")
     if reason:
         query = query.where(Shipment.reason_code == reason)
     if language:

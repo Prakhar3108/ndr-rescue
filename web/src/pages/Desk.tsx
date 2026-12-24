@@ -91,7 +91,7 @@ export function Desk() {
                     <span className="truncate font-semibold">{r.customer}</span>
                     <span className="shrink-0 text-[13px] text-muted">{ago(r.updated_at)}</span>
                   </span>
-                  <span className="block truncate text-[13px] text-muted">{r.brand} · {REASON[r.reason] ?? r.reason} · {LANGUAGE[r.language ?? ""] ?? "Language not known"}</span>
+                  <span className="block truncate text-[13px] text-muted">{r.brand} · {REASON[r.reason] ?? r.reason} · {LANGUAGE[r.language ?? ""] ?? "Language not known"}{r.source === "eval" && " · Automated test"}</span>
                   {state === "desk" && <span className="block text-[13px]">{rupees(r.cod_amount)}{r.attempt_no >= 2 && <span className="font-medium text-bad"> · Failed {r.attempt_no} times</span>}</span>}
                   <span className="mt-0.5 block truncate text-[13px]"><State row={r} />{r.desk_reason && <span className="text-muted"> · {r.desk_reason}</span>}</span>
                   </span>

@@ -18,6 +18,7 @@ async def compute(session: AsyncSession, source: str | None = None) -> dict:
         query = query.where(Conversation.source == source)
     rows = [r for r in (await session.execute(query)).all() if r[0].last_agent_at and r[0].outcome not in ("already_booked", "replaced")]
     convs = [r[0] for r in rows]
+    for_a_person = [r for r in rows if r[0].status == "desk" and r[0].source != "eval"]  # automated tests wait for nobody
     rescued = [c for c in convs if c.outcome == "rescheduled"]
     resolved = [c for c in convs if c.resolved_at]
     cost = sum(c.llm_cost_inr + c.message_cost_inr for c in convs)
@@ -48,9 +49,9 @@ async def compute(session: AsyncSession, source: str | None = None) -> dict:
         "rescued_pct": _pct(len(rescued), len(convs)),
         "fixed_waiting_for_slot": sum(1 for c in convs if c.outcome in FIXED_NOT_BOOKED),
         "median_minutes_to_resolve": round(median(minutes), 1) if minutes else None,
-        "needs_desk": sum(1 for c in convs if c.status == "desk"),
-        "needs_desk_value": sum(r[5] for r in rows if r[0].status == "desk"),
-        "broken_promises": sum(1 for c in convs if c.desk_reason == NOT_ARRIVED),
+        "needs_desk": len(for_a_person),
+        "needs_desk_value": sum(r[5] for r in for_a_person),
+        "broken_promises": sum(1 for r in for_a_person if r[0].desk_reason == NOT_ARRIVED),
         "arrival": {"asked": sum(1 for c in convs if c.draft.get("asked_arrival")), "yes": sum(1 for c in convs if c.draft.get("arrived") is True),
                     "no": sum(1 for c in convs if c.draft.get("arrived") is False)},
         "groups": await _groups(session),

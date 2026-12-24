@@ -30,7 +30,8 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
             <button className="btn btn-main" disabled={act.isPending} onClick={() => act.mutate({ path: `/shipments/${s.id}/contact` })}>{act.isPending ? "Sending…" : "Send first message"}</button>
           )}
           {s.conversation_id && s.status === "human" && <button className="btn" disabled={act.isPending} onClick={() => act.mutate({ path: `${conv}/release` })}>Give back to assistant</button>}
-          {s.conversation_id && s.status !== "human" && s.status !== "opted_out" && (
+          {s.source === "eval" && <span className="rounded-full bg-canvas px-2.5 py-1 text-[13px] text-muted">Automated test, read only</span>}
+          {s.conversation_id && s.source !== "eval" && s.status !== "human" && s.status !== "opted_out" && (
             <button className="btn btn-main" disabled={act.isPending} onClick={() => act.mutate({ path: `${conv}/takeover` })}>Take over</button>
           )}
         </div>
@@ -40,7 +41,7 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
       </section>
       <aside aria-label="Shipment" className="w-full shrink-0 border-line bg-white xl:w-[360px] xl:overflow-y-auto xl:border-l">
         <Facts s={s} />
-        {s.conversation_id && s.status !== "opted_out" && <Actions s={s} busy={act.isPending} run={(body) => act.mutateAsync({ path: `${conv}/write`, body })} />}
+        {s.conversation_id && s.source !== "eval" && s.status !== "opted_out" && <Actions s={s} busy={act.isPending} run={(body) => act.mutateAsync({ path: `${conv}/write`, body })} />}
         <Records s={s} />
       </aside>
     </div>
@@ -73,7 +74,7 @@ function Composer({ detail, busy, send }: { detail: Detail; busy: boolean; send:
     queryFn: () => api<{ label: string; text: string }[]>(`/conversations/${detail.conversation_id}/quick-replies`) });
   if (!detail.conversation_id) return null;
   if (detail.status !== "human")
-    return <p className="border-t border-line bg-white px-4 py-3 text-muted">{detail.status === "opted_out" ? "Nobody can message this customer any more." : detail.status === "desk" ? "The customer is waiting for a person. Take over to reply." : "The assistant is handling this. Take over to write yourself."}</p>;
+    return <p className="border-t border-line bg-white px-4 py-3 text-muted">{detail.status === "opted_out" ? "Nobody can message this customer any more." : detail.source === "eval" ? "This is an automated test. You can read it, but not step in." : detail.status === "desk" ? "The customer is waiting for a person. Take over to reply." : "The assistant is handling this. Take over to write yourself."}</p>;
   const submit = () => { if (text.trim()) send(text).then(() => setText(""), () => undefined); };
   return (
     <form className="border-t border-line bg-white p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
