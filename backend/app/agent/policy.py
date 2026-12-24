@@ -118,10 +118,11 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
         return _next(d, facts, lead, outcome=outcome)
 
     planned = _plan(d)
+    address_agreed = f.address_fine and _new_address(d)  # "yes, that address is correct", about the one we just read back
     pin_trouble = _pin_trouble(d, f, facts)
     changed, added = _merge(d, f, facts, stage)
 
-    agrees = f.yes or (f.thanks and not (f.no or f.question or f.asks_concession)) or _restated(d, f)  # "great, thanks" is a yes
+    agrees = f.yes or (address_agreed and not f.no) or (f.thanks and not (f.no or f.question or f.asks_concession)) or _restated(d, f)  # "great, thanks" is a yes
     if stage == "confirm" and planned and not changed and not pin_trouble and agrees:
         if any(a == "reattempt" for a, _ in planned) and date_problem(date.fromisoformat(d["day"]), d["slot"], facts.now):
             return _next(d, facts, lead, outcome=outcome)  # the "yes" came too late for that slot: offer another
@@ -202,9 +203,9 @@ def after_writes(before: Decision, results: list[WriteResult], facts: Facts) -> 
         elif r.action == "rto":
             d["rto"] = False
             return Decision(say + [Say("done_rto")], [], "closed", d, "done", "rto")
-    if d.get("booked"):
+    if d.get("booked") and not _plan(d):
         return Decision(say, [], "booked", d, "done", outcome or "rescheduled")
-    nxt = _next(d, facts, say, outcome=outcome)
+    nxt = _next(d, facts, say, outcome=outcome)  # also after "yes, and can I pay online?": the second wish is read back next
     if "address" in d["done"] and not nxt.outcome:
         nxt.outcome = "address_fixed"
     if "prepaid" in d["done"]:
@@ -292,13 +293,15 @@ def _merge(d: dict, f: Frame, facts: Facts, stage: str) -> tuple[bool, bool]:
         d["prepaid"] = False
 
     a = f.address
-    if a or (f.address_wrong and stage not in ADDRESS_STAGES):
+    just_fixed = "address" in d["done"] and (f.has_when or f.yes)  # "and give him the right address this time" does not start it all again
+    if a or (f.address_wrong and stage not in ADDRESS_STAGES and not just_fixed):
         d["addr"] = True
         d["done"] = [x for x in d["done"] if x != "address"]
         if f.address_wrong and not a:  # wrong, but not how: forget what we had and ask afresh
             for k in ("line1", "landmark", "pincode", "no_landmark", "new_line1", "asked_house"):
                 d.pop(k, None)
-    if f.address_fine:
+    fine = f.address_fine and not _new_address(d)  # the one on file. A new one that they agree with must still be written
+    if fine:
         d["addr"], d["addr_ok"] = False, True
     if a.line1:
         d["line1"] = _join_line1(d.get("line1"), a.line1, stage)
@@ -316,8 +319,13 @@ def _merge(d: dict, f: Frame, facts: Facts, stage: str) -> tuple[bool, bool]:
     watched = ("day", "slot", "prepaid", "line1", "landmark", "pincode", "addr", "no_landmark")
     changed = any(before.get(k) not in (None, False) and before.get(k) != d.get(k) for k in watched)
     added = any(before.get(k) in (None, False) and d.get(k) not in (None, False) for k in watched) or bool(
-        f.address_fine or (f.cash_ready and stage == "payment"))
+        fine or (f.cash_ready and stage == "payment"))
     return changed, added
+
+
+def _new_address(d: dict) -> bool:
+    """Has the customer given (part of) a new address that is not in the TMS yet?"""
+    return bool(d.get("addr") and "address" not in d["done"] and any(d.get(k) for k in ("line1", "landmark", "pincode")))
 
 
 def _missing_address(d: dict, facts: Facts) -> str | None:
