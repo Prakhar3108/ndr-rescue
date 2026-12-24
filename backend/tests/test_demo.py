@@ -1,8 +1,10 @@
 """The public demo: open to anyone, but only for its own sandbox shipments."""
 
 import pytest
+from sqlalchemy import select
 
 from app.api import demo
+from app.db import Conversation
 
 
 @pytest.fixture
@@ -70,7 +72,8 @@ async def test_the_desk_can_book_the_same_slot_again_after_it_did_not_come(d):
         await say(d, chat["chat_token"], t)
     await d.http.post(f"/api/demo/{chat['chat_token']}/after-slot")
     await say(d, chat["chat_token"], "no, nobody came")
-    conv = (await d.agent.start(chat["awb"], "tms_test_key"))[0]
+    async with d.app.state.sessions() as s:
+        conv = await s.scalar(select(Conversation).where(Conversation.chat_token == chat["chat_token"]))
     result = await d.agent.desk_write(conv.id, "Fatima", "reattempt", {"date": "2026-12-24", "slot": "morning"})
     assert result.status == "confirmed" and not result.duplicate
     seen = (await d.http.get(f"/api/demo/{chat['chat_token']}")).json()
@@ -100,6 +103,15 @@ async def test_the_demo_makes_its_own_sandbox_key_and_keeps_it(make_world):
             keys.append(w.app.state.settings.tms_api_key)
             await begin(w)
     assert keys[0].startswith("tms_sandbox_") and keys[0] == keys[1]
+
+
+async def test_visitors_do_not_use_the_pilots_key(d):
+    pilot = d.app.state.clients.get("tms_test_key")._limiter
+    before = len(d.tms.calls)
+    for _ in range(demo.VISITOR_KEYS + 1):
+        await begin(d)
+    keys = [p for _m, p in d.tms.calls[before:] if p == "/v1/sandbox/tenants"]
+    assert len(keys) == demo.VISITOR_KEYS and len(d.app.state.clients._clients) >= demo.VISITOR_KEYS and pilot is d.app.state.clients.get("tms_test_key")._limiter
 
 
 async def test_a_sandbox_that_is_down_at_the_start_is_asked_again(make_world):

@@ -2,6 +2,7 @@
 
 It works on sandbox shipments only. The chat token is the key to one demo conversation, and to nothing else."""
 
+import itertools
 import time
 from collections import deque
 from typing import Literal
@@ -16,20 +17,24 @@ from .ops import ask_tms
 from .schemas import DemoNdr
 
 router = APIRouter(prefix="/api/demo", tags=["public demo"])
-STARTS_PER_MINUTE = 6  # all visitors together, because every start costs calls to a TMS that allows 30 a minute
+STARTS_PER_MINUTE = 6  # all visitors together
+# The TMS allows 30 calls a minute per key. Visitors take turns on a few keys of their own, so they never wait for the
+# polling of the pilot's feed, and seldom for each other.
+VISITOR_KEYS = 4
 _starts: deque[float] = deque(maxlen=STARTS_PER_MINUTE)
+_turn = itertools.count()
 
 
 @router.post("/start")
 async def start(body: DemoNdr, request: Request) -> dict:
     """Make a failed delivery in the sandbox and open its chat."""
     state = request.app.state
-    await ask_tms(state.jobs.demo_key())
     if len(_starts) == STARTS_PER_MINUTE and time.monotonic() - _starts[0] < 60:
         raise HTTPException(429, "Many people are trying this right now. Please try again in a minute.")
     _starts.append(time.monotonic())
-    ndr = await ask_tms(state.clients.get(state.settings.tms_api_key).create_test_ndr(body.reason_code, body.language, "Asha Demo"))
-    conv, _ = await ask_tms(state.agent.start(ndr["awb"], state.settings.tms_api_key, source="demo"))
+    key = await ask_tms(state.jobs.sandbox_key(f"visitors-{next(_turn) % VISITOR_KEYS}"))
+    ndr = await ask_tms(state.clients.get(key).create_test_ndr(body.reason_code, body.language, "Asha Demo"))
+    conv, _ = await ask_tms(state.agent.start(ndr["awb"], key, source="demo"))
     return {"chat_token": conv.chat_token, "shipment_id": conv.shipment_id, "awb": ndr["awb"]}
 
 
@@ -53,9 +58,10 @@ async def behind(token: str, request: Request) -> dict:
 @router.get("/{token}/tms")
 async def tms(token: str, request: Request) -> dict:
     """What the TMS itself says about this shipment."""
-    async with request.app.state.sessions() as session:
-        _, ship = await _demo(session, token)
-    return await ask_tms(request.app.state.clients.get(request.app.state.settings.tms_api_key).shipment(ship.awb))
+    state = request.app.state
+    async with state.sessions() as session:
+        conv, ship = await _demo(session, token)
+    return await ask_tms(state.clients.get(state.agent.vault.open(conv.tms_key_enc)).shipment(ship.awb))
 
 
 @router.post("/{token}/{what}")

@@ -20,6 +20,7 @@ class Jobs:
     def __init__(self, settings, agent: AgentService):
         self.settings, self.agent = settings, agent
         self._tasks: list[asyncio.Task] = []
+        self._making_a_key = asyncio.Lock()
 
     def start(self) -> None:
         self._every(30, self.agent.settle_pending)
@@ -39,16 +40,19 @@ class Jobs:
     async def demo_key(self) -> None:
         """The demo works out of the box: without a TMS key it makes its own sandbox tenant, and keeps it over restarts."""
         s = self.settings
-        if s.tms_api_key or not s.demo_mode:
-            return
-        async with self.agent.sessions() as session:
-            kept = await session.get(Kept, "sandbox_key")
+        if s.demo_mode and not s.tms_api_key:
+            s.tms_api_key = await self.sandbox_key("pilot")
+            log.info("the demo uses its own sandbox tenant")
+
+    async def sandbox_key(self, name: str) -> str:
+        """The key of one of our own sandbox tenants. Made when first needed, then kept."""
+        async with self._making_a_key, self.agent.sessions() as session:
+            kept = await session.get(Kept, name)
             if kept is None:
-                kept = Kept(name="sandbox_key", sealed=self.agent.vault.seal(await self.agent.clients.sandbox_key("ndr-rescue-demo")))
+                kept = Kept(name=name, sealed=self.agent.vault.seal(await self.agent.clients.sandbox_key(f"ndr-rescue-{name}")))
                 session.add(kept)
                 await session.commit()
-            s.tms_api_key = self.agent.vault.open(kept.sealed)
-        log.info("the demo uses its own sandbox tenant")
+            return self.agent.vault.open(kept.sealed)
 
     async def stop(self) -> None:
         for task in self._tasks:
