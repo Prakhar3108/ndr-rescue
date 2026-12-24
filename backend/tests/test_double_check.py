@@ -199,6 +199,12 @@ async def test_an_impossible_key_is_refused_at_once(w):
     assert r.status_code == 401
 
 
+def test_bought_elsewhere_is_a_return_and_not_a_dispute():
+    text = "I already picked one up from Croma so I won't be needing yours"
+    f = merge(understand(text, WEDNESDAY.date()), Reading(intents=["return_parcel", "already_received_or_paid"], day="none", slot="none", language="en"), WEDNESDAY.date())
+    assert f.wants_return and not f.dispute
+
+
 def test_the_llm_cannot_turn_a_no_into_a_yes():
     rules = understand("no no that is not right", WEDNESDAY.date())
     merged = merge(rules, Reading(intents=["yes"], day="none", slot="none", language="en"), WEDNESDAY.date())

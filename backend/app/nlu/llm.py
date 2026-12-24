@@ -156,7 +156,7 @@ def merge(rules: Frame, reading: Reading, today: date) -> Frame:
         cash_ready="will_pay_cash" in has,
         asks_concession=rules.asks_concession or "wants_discount_or_refund" in has,
         wants_human=rules.wants_human or "wants_human" in has,
-        dispute="already_received_or_paid" in has,
+        dispute="already_received_or_paid" in has and "return_parcel" not in has,  # "I bought one elsewhere, keep yours"
         complaint="nobody_came" in has or rules.complaint,
         no_visit="nobody_came" in has,
         off_topic="off_topic" in has,
