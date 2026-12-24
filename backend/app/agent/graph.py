@@ -45,7 +45,7 @@ async def understand_message(state: TurnState) -> TurnState:
     today = ctx.clock.ist().date()
     frame = understand(text, today, expecting(conv.stage), conv.language)
     # A message with address parts, or sent while we collect one, never leaves this machine
-    may_ask = ctx.llm and frame.unsure and not frame.address and not frame.address_wrong and conv.stage not in ADDRESS_STAGES
+    may_ask = ctx.llm and ctx.llm.available(today) and frame.unsure and not frame.address and not frame.address_wrong and conv.stage not in ADDRESS_STAGES
     if may_ask:
         masked = mask(text, ship.customer_name, ship.address)
         try:
@@ -53,7 +53,7 @@ async def understand_message(state: TurnState) -> TurnState:
         except PiiLeak as leak:
             ctx.event("LLM_SKIPPED", {"why": f"possible personal data: {leak}"})
             return {"frame": frame}
-        result = await ctx.llm.read(masked, conv.stage, ship.reason_code)
+        result = await ctx.llm.read(masked, conv.stage, ship.reason_code, today)
         cost = ctx.llm.cost_inr(result)
         conv.llm_cost_inr += cost
         ctx.session.add(LlmCall(

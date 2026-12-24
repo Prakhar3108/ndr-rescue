@@ -19,7 +19,10 @@ class SpyLlm(LlmReader):
         self.model, self.sent, self.reading = "spy", [], reading
         self._rates = (0.1, 0.5, 90)
 
-    async def read(self, masked_text, waiting_for, reason):
+    def available(self, _today):
+        return True
+
+    async def read(self, masked_text, waiting_for, reason, today):
         self.sent.append(masked_text)
         return LlmResult(self.reading, self.model, 400, 30, 5, None if self.reading else "Timeout")
 

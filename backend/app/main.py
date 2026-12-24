@@ -97,7 +97,7 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
     async def healthz(request: Request) -> dict:
         async with request.app.state.sessions() as session:
             await session.execute(text("select 1"))
-        return {"ok": True, "eval_hooks": settings.eval_hooks_enabled, "llm": request.app.state.agent.llm is not None}
+        return {"ok": True, "eval_hooks": settings.eval_hooks_enabled, "llm": bool((ai := request.app.state.agent.llm) and ai.available(clock.ist().date()))}
 
     @app.post("/api/webhooks/tms/{secret}", tags=["webhook"], status_code=202)
     async def tms_webhook(secret: str, request: Request) -> dict:

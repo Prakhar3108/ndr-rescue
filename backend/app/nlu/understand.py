@@ -18,6 +18,7 @@ QUESTIONS = ("order", "amount", "who", "status")
 @dataclass
 class Frame:
     language: str | None = None
+    language_sure: bool = False  # the message itself tells, not just the conversation so far
     opt_out: bool = False
     abusive: bool = False
     yes: bool = False
@@ -42,6 +43,7 @@ class Frame:
     day: date | None = None
     day_too_far: bool = False
     day_past: bool = False
+    day_exact: bool = False  # a calendar date was written down
     slot: str | None = None
     anytime: bool = False
     address: AddressParts = field(default_factory=AddressParts)
@@ -82,7 +84,7 @@ class Frame:
         out = {}
         for f in fields(self):
             value = getattr(self, f.name)
-            if f.name in ("address", "leftover", "language") or not value:
+            if f.name in ("address", "leftover", "language", "language_sure", "day_exact") or not value:
                 continue
             out[f.name] = value.isoformat() if isinstance(value, date) else value
         if self.address:
@@ -92,7 +94,8 @@ class Frame:
 
 def understand(text: str, today: date, expecting: str | None = None, language: str | None = None) -> Frame:
     """`expecting` names the address field the agent just asked for, or "arrival" after asking whether the parcel came."""
-    f = Frame(language=detect_language(text, language))
+    seen_language = detect_language(text)
+    f = Frame(language=seen_language or language, language_sure=seen_language is not None)
     whole = mend(norm(text))
     asked_arrival, expecting = expecting == "arrival", None if expecting == "arrival" else expecting
     f.opt_out = is_opt_out(whole)
@@ -160,7 +163,7 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
         if says(pattern) and not f.question:
             f.question = kind
 
-    f.day, f.day_too_far, f.day_past, f.slot = when.day, when.too_far, when.past, when.slot
+    f.day, f.day_too_far, f.day_past, f.slot, f.day_exact = when.day, when.too_far, when.past, when.slot, when.exact
     if f.off_topic and not f.slot and not f.wants_delivery:  # "who won the match today?"
         f.day, f.day_too_far, f.day_past = None, False, False
     if f.question == "status" and not f.slot:

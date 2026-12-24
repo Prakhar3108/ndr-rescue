@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 8.0
     llm_input_usd_per_m: float = 0.10
     llm_output_usd_per_m: float = 0.50
+    llm_daily_budget_inr: float = 5.0  # about 750 messages. Beyond it the rules carry on alone. 0 means no limit
 
     # Cost model, in rupees
     usd_inr: float = 90.0

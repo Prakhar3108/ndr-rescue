@@ -128,6 +128,7 @@ class When:
     too_far: bool = False  # "next week": later than we can book, with no exact date
     past: bool = False
     slot: str | None = None
+    exact: bool = False  # a calendar date ("the 25th"), not "tomorrow" or "Friday"
     spans: list[tuple[int, int]] | None = None
 
 
@@ -153,6 +154,7 @@ def find_when(text: str, today: date) -> When:
         value = concrete[0] if concrete else TOO_FAR
         if isinstance(value, date):
             out.day, out.past = value, value < today
+            out.exact = any(m[2] == value and any(p.search(text[m[0] : m[1]]) for p in _DATES) for m in kept)
         else:
             out.too_far = True
     good_slots = _last_word(text, _heaviest(good_slots, weight))
