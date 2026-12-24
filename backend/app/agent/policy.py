@@ -141,6 +141,10 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
         if not d.get("pay_link"):
             return Decision(lead, [], stage, d, "desk", outcome, "Customer needs the payment link again")
         return _next(d, facts, lead, ask=stage, outcome=outcome)
+    if stage == "address" and not (f.address or f.address_fine):  # they talk about something else: do not ask for ever
+        d["no_address"] = d.get("no_address", 0) + 1
+        if d["no_address"] >= MAX_MISSES:
+            return _desk(d, stage, outcome, "Could not get the address", lead)
     if changed or added:
         d["misses"] = 0
         return _next(d, facts, lead, outcome=outcome)

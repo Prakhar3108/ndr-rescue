@@ -171,3 +171,46 @@ def test_addresses_from_voice_typing(text, line1, landmark, pincode):
 
 def test_a_phone_number_in_words_is_not_a_pincode():
     assert not read("call me on nine eight seven six five four three two one zero", "address").address.pincode
+
+
+@pytest.mark.parametrize("text", [
+    "வியாழன் 24ஆம் தேதி வேண்டாம்; வெள்ளிக்கிழமை 25ஆம் தேதி காலை 12 மணிக்கு முன் மாற்றுங்கள்",
+    "Guruvaar 24 tarikh nahi, Shukravaar 25 tarikh subah",
+    "not Thursday the 24th, Friday the 25th in the morning",
+])
+def test_a_day_with_two_names_is_ruled_out_completely(text):
+    f = read(text)
+    assert (f.day.isoformat(), f.slot) == ("2026-12-25", "morning")
+
+
+async def test_not_that_day_never_books_that_day(w):
+    awb = w.tms.add("DLV9006", "FUTURE_DELIVERY_REQUESTED", "ta")
+    conv, _ = await w.open(awb)
+    await w.say(conv, "நாளை காலை")
+    await w.say(conv, "வியாழன் 24ஆம் தேதி வேண்டாம்; வெள்ளிக்கிழமை 25ஆம் தேதி காலை 12 மணிக்கு முன் மாற்றுங்கள்")
+    assert not w.tms.events(awb)["REATTEMPT_SCHEDULED"]
+    await w.say(conv, "ஆம்")
+    assert w.tms.ships[awb]["next_attempt"] == {"date": "2026-12-25", "slot": "morning"}
+
+
+@pytest.mark.parametrize("text", ["ஆம், சரிதான். மதியம் 12 மணிக்கு முன்", "haan, dopahar 12 baje se pehle", "हाँ, दोपहर 12 बजे से पहले", "yes, before 12 noon"])
+def test_before_noon_is_the_morning(text):
+    assert read(text).slot == "morning"
+
+
+def test_a_change_of_day_is_not_a_change_of_address():
+    rules = read("एक बदलाव करना है, शुक्रवार 25 दिसंबर को दोपहर 12 से 4 के बीच आ सकते हैं?")
+    assert not merge(rules, Reading(intents=["change_address"], day="friday", slot="afternoon", language="hi"), TODAY).address_wrong
+
+
+async def test_we_do_not_ask_for_an_address_for_ever(w):
+    awb = w.tms.add("DLV9007", "ADDRESS_ISSUE")
+    conv, _ = await w.open(awb)
+    for text in ("bring it on friday morning", "I said friday morning", "friday morning please"):
+        last = await w.say(conv, text)
+    assert "delivery team" in last
+
+
+@pytest.mark.parametrize("text", ["the address is already in the order", "पता तो ऑर्डर में पहले से है", "पहले से सेव पते पर भेज दीजिए", "address pehle se hai"])
+def test_the_address_you_already_have(text):
+    assert read(text).address_fine
