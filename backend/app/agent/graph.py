@@ -92,7 +92,7 @@ async def decide_next(state: TurnState) -> TurnState:
         ctx.event("CLAIMED_NO_VISIT", {}, actor="customer")
     if conv.stage == "arrival" and (arrived := decision.draft.get("arrived")) is not None:
         ctx.event("ARRIVED" if arrived else "NOT_ARRIVED", {}, actor="customer")
-    ctx.event("UNDERSTOOD", {**frame.summary(), "next": decision.stage}, actor="agent")
+    ctx.event("UNDERSTOOD", {**frame.summary(), "next": decision.stage, "message": ctx.heard}, actor="agent")
     return {"decision": decision}
 
 

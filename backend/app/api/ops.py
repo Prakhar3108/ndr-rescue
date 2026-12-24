@@ -88,7 +88,7 @@ async def shipment(shipment_id: str, request: Request) -> dict:
             "items": ship.items, "phone": ship.phone_masked, "chat_token": conv.chat_token if conv else None,
             "booked": (conv.draft or {}).get("booked") if conv else None,
             "cost_inr": round(conv.llm_cost_inr + conv.message_cost_inr, 4) if conv else 0,
-            "messages": [{"id": m.id, "sender": m.sender, "author": m.author, "text": m.text, "at": m.created_at.isoformat()} for m in messages],
+            "messages": [{"id": m.id, "sender": m.sender, "author": m.author, "text": m.text, "english": m.english, "at": m.created_at.isoformat()} for m in messages],
             **await views.record(session, ship, messages),
             "llm_calls": [{"model": c.model, "sent": c.masked_input, "got": c.output, "ok": c.ok, "cost_inr": c.cost_inr,
                            "ms": c.latency_ms, "at": c.created_at.isoformat()} for c in llm],

@@ -52,6 +52,7 @@ class TurnContext:
     clock: Clock
     brand: BrandSettings
     llm: object | None = None
+    heard: int | None = None  # the customer's message that this turn answers
     said: list[str] = field(default_factory=list)
 
     def facts(self) -> Facts:
@@ -62,15 +63,16 @@ class TurnContext:
         self.session.add(Event(shipment_id=self.shipment.id, conversation_id=self.conversation.id, kind=kind,
                                detail=detail or {}, actor=actor, created_at=self.clock.now()))
 
-    def send(self, text: str, sender: str = "agent", author: str | None = None) -> None:
+    def send(self, text: str, sender: str = "agent", author: str | None = None, english: str | None = None) -> None:
         now = self.clock.now()
-        self.session.add(Message(conversation_id=self.conversation.id, sender=sender, author=author, text=text, created_at=now))
+        self.session.add(Message(conversation_id=self.conversation.id, sender=sender, author=author, text=text, english=english, created_at=now))
         self.conversation.last_agent_at = now
         self.said.append(text)
 
     def say(self, items: list[Say]) -> None:
         if items:
-            self.send(speak(items, self.conversation.language, _order_facts(self.shipment)))
+            lang, order = self.conversation.language, _order_facts(self.shipment)
+            self.send(speak(items, lang, order), english=speak(items, "en", order) if lang != "en" else None)
 
     def apply(self, d: Decision) -> None:
         """Store a decision and speak it."""
@@ -164,14 +166,14 @@ class AgentService:
                 conv.stage, conv.status = "booked", "done"
                 conv.draft = {**conv.draft, "booked": booked, "day": booked["date"], "slot": booked["slot"], "addr": False}
                 conv.outcome, conv.resolved_at, conv.slot_over_at = "already_booked", now, _slot_over(conv)
-            ctx.send(self._opening_text(ctx, booked))
+            ctx.send(self._opening_text(ctx, booked, conv.language), english=self._opening_text(ctx, booked, "en") if conv.language != "en" else None)
             conv.message_cost_inr += self.settings.whatsapp_template_inr
             ctx.event("CONVERSATION_STARTED", {"language": conv.language, "reason": ship.reason_code})
         await session.commit()
         return conv, ctx.said
 
-    def _opening_text(self, ctx: TurnContext, booked: dict | None) -> str:
-        lang, order = ctx.conversation.language, _order_facts(ctx.shipment)
+    def _opening_text(self, ctx: TurnContext, booked: dict | None, lang: str) -> str:
+        order = _order_facts(ctx.shipment)
         reason = ctx.shipment.reason_code if ctx.shipment.reason_code in OPENING_STAGE else "CUSTOMER_NOT_REACHABLE"
         body = Say("open_ALREADY_BOOKED", _when(booked)) if booked else Say(f"open_{reason}")
         first = speak([Say(f"greet_{ctx.brand.tone}")], lang, order) + " " + speak([body], lang, order)
@@ -189,7 +191,8 @@ class AgentService:
                 raise NotFound("No such conversation")
             text = storable(text)[:2000]
             now = self.clock.now()
-            session.add(Message(conversation_id=conv.id, sender="customer", text=text, client_id=client_id, created_at=now))
+            heard = Message(conversation_id=conv.id, sender="customer", text=text, client_id=client_id, created_at=now)
+            session.add(heard)
             conv.last_customer_at = conv.updated_at = now
             try:
                 await session.commit()
@@ -197,6 +200,7 @@ class AgentService:
                 return []
             ship = await session.get(Shipment, conv.shipment_id)
             ctx = await self._context(session, conv, ship)
+            ctx.heard = heard.id
             ctx.event("CUSTOMER_REPLIED", {}, actor="customer")
             try:
                 await (await self.load_graph()).ainvoke({"ctx": ctx, "text": text})

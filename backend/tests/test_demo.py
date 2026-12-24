@@ -149,3 +149,21 @@ async def test_the_first_message_waits_until_the_graph_is_loaded(d):
     chat = await begin(d)
     assert "evening" in (await say(d, chat["chat_token"], "tomorrow evening"))[-1]["text"]
     assert d.app.state.agent.graph is not None
+
+
+async def test_a_chat_in_tamil_can_be_followed_in_english(d):
+    chat = (await d.http.post("/api/demo/start", json={"reason_code": "CUSTOMER_NOT_REACHABLE", "language": "ta"})).json()
+    await say(d, chat["chat_token"], "நாளை மாலை வாருங்கள்")
+    customer_sees = (await d.http.get(f"/api/chat/{chat['chat_token']}")).json()["messages"]
+    behind = (await d.http.get(f"/api/demo/{chat['chat_token']}")).json()
+    ours, theirs = [m for m in customer_sees if m["from"] == "them"], [m for m in customer_sees if m["from"] == "me"]
+    assert set(behind["english"]) == {str(m["id"]) for m in ours}
+    assert "could not reach you" in behind["english"][str(ours[0]["id"])] and "evening" in behind["english"][str(ours[1]["id"])]
+    assert [e["detail"]["message"] for e in behind["timeline"] if e["kind"] == "UNDERSTOOD"] == [theirs[0]["id"]]
+    assert not any("english" in m for m in customer_sees)  # the customer reads their own language
+
+
+async def test_an_english_chat_needs_no_english_line(d):
+    chat = await begin(d)
+    await say(d, chat["chat_token"], "tomorrow evening")
+    assert (await d.http.get(f"/api/demo/{chat['chat_token']}")).json()["english"] == {}

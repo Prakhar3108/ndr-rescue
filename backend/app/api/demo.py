@@ -17,7 +17,7 @@ from .ops import ask_tms
 from .schemas import DemoNdr
 
 router = APIRouter(prefix="/api/demo", tags=["public demo"])
-STARTS_PER_MINUTE = 6  # all visitors together
+STARTS_PER_MINUTE = 12  # all visitors together
 # The TMS allows 30 calls a minute per key. Visitors take turns on a few keys of their own, so they never wait for the
 # polling of the pilot's feed, and seldom for each other.
 VISITOR_KEYS = 4
@@ -52,7 +52,8 @@ async def behind(token: str, request: Request) -> dict:
         conv, ship = await _demo(session, token)
         messages = (await session.scalars(select(Message).where(Message.conversation_id == conv.id).order_by(Message.id))).all()
         return {"awb": ship.awb, "shipment_id": ship.id, "status": conv.status, "stage": conv.stage, "language": conv.language, "outcome": conv.outcome, "reminded": conv.reminded_at is not None,
-                "booked": bool(conv.slot_over_at), "armed": ship.awb in request.app.state.drill.armed, **await views.record(session, ship, messages)}
+                "booked": bool(conv.slot_over_at), "armed": ship.awb in request.app.state.drill.armed,
+                "english": {m.id: m.english for m in messages if m.english}, **await views.record(session, ship, messages)}
 
 
 @router.get("/{token}/tms")

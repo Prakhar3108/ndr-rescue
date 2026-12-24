@@ -103,6 +103,7 @@ class Message(Base):
     sender: Mapped[str] = mapped_column(String(10))  # customer | agent | human
     author: Mapped[str | None] = mapped_column(String(80))
     text: Mapped[str] = mapped_column(Text)
+    english: Mapped[str | None] = mapped_column(Text)  # the same reply in English, for colleagues who cannot read the customer's language
     client_id: Mapped[str | None] = mapped_column(String(64))  # dedupes redelivered messages
     created_at: Mapped[datetime]
 
