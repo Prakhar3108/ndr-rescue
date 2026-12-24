@@ -87,6 +87,8 @@ class LlmReader:
         result = LlmResult(None, self.model)
         try:
             extra = {"reasoning": {"effort": self._effort}} if self._effort else {}
+            if self._effort in ("", "none"):
+                extra["temperature"] = 0  # the same message should get the same reading. Reasoning models refuse this
             resp = await self._client.responses.parse(
                 model=self.model,
                 input=[

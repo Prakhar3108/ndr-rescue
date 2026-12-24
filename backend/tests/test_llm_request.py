@@ -38,7 +38,7 @@ async def test_request_is_strict_unstored_and_the_answer_is_parsed():
     llm = reader(handler)
     result = await llm.read("kal ho payega kya shaam ke time", "when", "CUSTOMER_NOT_REACHABLE", WEDNESDAY)
     assert result.reading.day == "tomorrow" and result.reading.slot == "evening"
-    assert seen["path"] == "/v1/responses" and seen["store"] is False and seen["reasoning"] == {"effort": "none"}
+    assert seen["path"] == "/v1/responses" and seen["store"] is False and seen["reasoning"] == {"effort": "none"} and seen["temperature"] == 0
     assert seen["text"]["format"]["strict"] is True and "tools" not in seen
     assert "Wednesday, 23 December" in seen["input"][1]["content"]
     assert round(llm.cost_inr(result), 4) == round((420 * 0.10 + 30 * 0.50) / 1e6 * 90, 4)
