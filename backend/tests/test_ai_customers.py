@@ -214,3 +214,23 @@ async def test_we_do_not_ask_for_an_address_for_ever(w):
 @pytest.mark.parametrize("text", ["the address is already in the order", "पता तो ऑर्डर में पहले से है", "पहले से सेव पते पर भेज दीजिए", "address pehle se hai"])
 def test_the_address_you_already_have(text):
     assert read(text).address_fine
+
+
+@pytest.mark.parametrize("text", [
+    "I didn't refuse it, no one even came to the door. Please try delivering it again tomorrow morning, before 12.",
+    "nobody knocked on my door yesterday, come tomorrow at 11 am",
+])
+def test_nobody_came_to_the_door_is_not_an_address(text):
+    f = read(text)
+    assert not f.address and f.slot == "morning"
+
+
+async def test_something_taken_for_an_address_is_dropped_again(w):
+    """The customer never said that the address is wrong, and does not know what we ask for."""
+    awb = w.tms.add("DLV9008", "CUSTOMER_REFUSED")
+    conv, _ = await w.open(awb)
+    assert "pincode" in await w.say(conv, "leave it with the guard of block 5, tomorrow morning")
+    await w.say(conv, "which pincode do you mean?")
+    assert "Thu, 24 Dec, morning" in await w.say(conv, "I do not know it. Just bring it tomorrow morning")
+    await w.say(conv, "yes")
+    assert w.tms.ships[awb]["next_attempt"] == {"date": "2026-12-24", "slot": "morning"} and not w.tms.events(awb)["ADDRESS_UPDATED"]

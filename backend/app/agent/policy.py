@@ -141,8 +141,12 @@ def decide(stage: str, draft: dict, outcome: str | None, f: Frame, facts: Facts)
         if not d.get("pay_link"):
             return Decision(lead, [], stage, d, "desk", outcome, "Customer needs the payment link again")
         return _next(d, facts, lead, ask=stage, outcome=outcome)
-    if stage == "address" and not (f.address or f.address_fine):  # they talk about something else: do not ask for ever
+    if stage in ADDRESS_STAGES and not (f.address or f.address_fine or d.get("no_landmark")):  # they talk about something else: do not ask for ever
         d["no_address"] = d.get("no_address", 0) + 1
+        if d["no_address"] >= 2 and not (d.get("addr_wrong") or facts.reason == "ADDRESS_ISSUE"):
+            _forget_address(d)  # nobody said that the address is wrong: we took something else for an address
+            d["addr"] = False
+            return _next(d, facts, lead, outcome=outcome)
         if d["no_address"] >= MAX_MISSES:
             return _desk(d, stage, outcome, "Could not get the address", lead)
     if changed or added:
@@ -305,9 +309,9 @@ def _merge(d: dict, f: Frame, facts: Facts, stage: str) -> tuple[bool, bool]:
     if a or (f.address_wrong and stage not in ADDRESS_STAGES and not just_fixed):
         d["addr"] = True
         d["done"] = [x for x in d["done"] if x != "address"]
+        d["addr_wrong"] = d.get("addr_wrong") or f.address_wrong
         if f.address_wrong and not a:  # wrong, but not how: forget what we had and ask afresh
-            for k in ("line1", "landmark", "pincode", "no_landmark", "new_line1", "asked_house"):
-                d.pop(k, None)
+            _forget_address(d)
     fine = f.address_fine and not _new_address(d)  # the one on file. A new one that they agree with must still be written
     if fine:
         d["addr"], d["addr_ok"] = False, True
@@ -329,6 +333,11 @@ def _merge(d: dict, f: Frame, facts: Facts, stage: str) -> tuple[bool, bool]:
     added = any(before.get(k) in (None, False) and d.get(k) not in (None, False) for k in watched) or bool(
         fine or (f.cash_ready and stage == "payment"))
     return changed, added
+
+
+def _forget_address(d: dict) -> None:
+    for k in ("line1", "landmark", "pincode", "no_landmark", "new_line1", "asked_house"):
+        d.pop(k, None)
 
 
 def _new_address(d: dict) -> bool:

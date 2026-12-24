@@ -28,7 +28,7 @@ _PIN_LABEL = re.compile(rf"(?:\band\b\s*)?(?:(?:the|my|correct|sahi|new|सह�
 _PHONE = re.compile(r"(?<!\d)(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)")
 
 PLACE_WORD = re.compile(
-    r"(?<![a-z])(?:flat|house|h\.? ?no|hno|plot|door|d\.? ?no|block|sector|sec|street|st|road|rd|lane|gali|galli|nagar|colony|apartments?|appartments?|apts?|society|soc|floor|tower|building|bldg|"
+    r"(?<![a-z])(?:flat|house|h\.? ?no|hno|plot|door(?= ?(?:no|number|#|\d))|d\.? ?no|block|sector|sec|street|st|road|rd|lane|gali|galli|nagar|colony|apartments?|appartments?|apts?|society|soc|floor|tower|building|bldg|"
     r"cross|phase|stage|layout|enclave|vihar|extension|extn|marg|chowk|mohalla|ward|villa|residency|heights|garden|gardens|salai|theru|puram|pur|bagh|kunj|complex|wing|room|quarter|qtr|"
     r"bazaar|bazar|market|area|line|lines|avenue|chawl|pg|hostel|bungalow|makaan|makan|park)(?![a-z])|"
     r"मकान|घर नंबर|घर न|गली|नगर|कॉलोनी|सेक्टर|फ्लैट|रोड|मोहल्ला|प्लॉट|मार्ग|मंजिल|अपार्टमेंट|स्ट्रीट|हाइट्स|टावर|सोसाइटी|सोसायटी|ब्लॉक|लाइंस|लाइन्स|पार्क|विहार|एन्क्लेव|क्रॉस|बिल्डिंग|फ्लोर|(?:दरवाजा|डोर) (?:नंबर|न)|வீடு|வீட்டு எண்|தெரு|நகர்|சாலை|பிளாட்|கதவு எண்|காலனி|அபார்ட்மெண்ட்|மாடி|குறுக்கு|எண்|नंबर"
@@ -77,7 +77,7 @@ _LEAD = re.compile(
     r"(?:(?:என்|எங்கள்|சரியான|புதிய|முழு|அந்த)\s+)*(?:முகவரி|அட்ரஸ்)(?:\s+(?:தவறு|தப்பு|இது|மாறிவிட்டது|:|-))*[\s.:,!-]*|வீட்டு எண் (?:இல்லை|விடுபட்டது)[\s.:,!-]*|(?:மன்னிக்கவும்|ஆம்)[\s.:,!-]*)", re.I)
 _TAIL = re.compile(r"\s*(?:[-–,.]+|\b(?:hai|please|pls|plz|sir|bhai|ji|only|dhan|thanks|thank you|par bhej\w*(?: \w+)?|pe bhej\w*(?: \w+)?|mein|me)\b|(?:है|जी|பார்|தான்|पर भेज\S*(?: \S+)?))\s*$", re.I)
 _VERBS = (
-    r"deliver\w*|please|thanks?|thank you|come|call|bhej\w*|aana|aa ja\w*|karo|kar do|dijiye|wrong|galat|missing|correct|sorry|want|chahiye|update|change|check|boy|guy|again|yes|haan|ok|okay|"
+    r"deliver\w*|please|thanks?|thank you|come|call|bhej\w*|aana|aa ja\w*|karo|kar do|dijiye|wrong|galat|missing|correct|sorry|want|chahiye|update|change|check|boy|guy|again|yes|haan|ok|okay|came|coming|tried|trying|refus\w*|nobody|no one|never|didn't|waiting|waited|knock\w*|ring|rang|try|"
     r"venum|anuppunga|vaanga|cancel|return|order|went|gone|old|address|don't|dont|know|what|why|who|how|wait")
 _VERBS_INDIC = r"भेज|दीजिए|कीजिए|चाहिए|गलत|धन्यवाद|हाँ|हां|அனுப்பு|வாருங்கள்|வேண்டும்|தவறு|நன்றி|ஆம்|சரி"
 _TIMES = r"tomorrow|today|kal|parso|aaj|morning|evening|afternoon|subah|shaa?m|dopahar|baje|naalai\w*|kaalai|maalai"
