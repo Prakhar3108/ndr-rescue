@@ -1,6 +1,6 @@
 """Everything we listen for. Patterns run on norm()-ed text (lower case, nukta removed)."""
 
-from .text import words
+from .text import phrase, words
 
 # Consent and refusal
 
@@ -90,6 +90,9 @@ PREPAID = words(
     r"ऑनलाइन(?: (?:भुगतान|पेमेंट|पे|पैसे))?(?: \S+)?|यूपीआई|यू ?पी ?आई|भुगतान (?:कर|लिंक)\S*|(?:पेमेंट|भुगतान) लिंक|लिंक (?:भेज|दे)\S*(?: \S+)?|गूगल पे|फोन पे|पेटीएम|कार्ड (?:से|पेमेंट)|प्रीपेड",
     r"ஆன்லைன|யுபிஐ|யூபிஐ|ஜிபே|போன்பே|பேடிஎம்|(?:பேமெண்ட்|பணம்) லிங்க்|லிங்க் அனுப்பு|கார்டு|இணைய",
 )
+NOT_ONLINE = phrase(  # "online pay panna முடியாது", but not "online pay karunga, cash nahi hai"
+    r"(?:online|upi|g ?pay|ऑनलाइन|यूपीआई|ஆன்லைன்\S*|யுபிஐ)(?: (?!cash|paisa|paise|kaasu|panam|பணம்|காசு|கேஷ்|कैश|नकद|पैसे)[^\s,.;!?]+){0,2} "
+    r"(?:nahi+n?|nai|mat|venda+m?|vena+m|illa+i?|mudiya\w*|maa?tt?en|முடியாது|வேண்டாம்|வேணாம்|இல்ல\S*|மாட்டேன்|नहीं|मत)")
 NOT_PREPAID = words(
     r"(?:not|don't|dont|do not|can't|cannot|won't|no) (?:want to )?(?:pay online|online|upi|prepaid|use upi)(?: payment)?|(?:online|upi|prepaid)(?: \w+)? (?:nahi+n?|mat|venda+m?|illa\w*)(?: \w+)?",
     r"(?:ऑनलाइन|यूपीआई|भुगतान)(?: \S+)? (?:नहीं|मत)(?: \S+)?",
@@ -120,9 +123,11 @@ HUMAN = words(
 )
 DISPUTE = words(  # things only a person can settle
     r"already (?:been |was |were )?(?:received|got|have|delivered|handed|collected|came|come|paid|refunded|returned)(?: \w+){0,3}|handed (?:over|it)(?: \w+){0,2}|(?:got|received) (?:it|the (?:order|parcel)) (?:already|yesterday)|(?:order|parcel) (?:mil gaya|mila hai|aa gaya)(?: \w+)?|mil (?:gaya|chuka)(?: \w+)?|"
-    r"(?:payment|paise|paisa)(?: \w+)? (?:kar diya|de diya|ho gaya|de diye|kar chuka)(?: \w+)?",
+    r"(?:payment|paise|paisa)(?: \w+)? (?:kar diya|de diya|ho gaya|de diye|kar chuka)(?: \w+)?|"
+    r"k[ie]dai?ch\w*u|(?:parcel|order|delivery)(?: \S+){0,4} (?:vandh\w*chu|vaangit\w*)|(?:cash|panam|kaasu|amount|\d+\S*)(?: \S+){0,2} k[uo]duthut\w*",
     r"मिल (?:गया|चुका)(?: \S+)?|(?:पेमेंट|भुगतान|पैसे)(?: \S+)? (?:कर दिया|दे दिए|हो गया|दे दिया)(?: \S+)?",
-    r"(?:ஏற்கனவே|ஏற்கெனவே) \S+|வந்துவிட்டது|கிடைத்துவிட்டது|கிடைச்சிருச்சு|பணம் கட்டி",
+    r"(?:ஏற்கனவே|ஏற்கெனவே) \S+|வந்துவிட்டது|கிடைத்துவிட்டது|கிடைச்ச(?:ி|ு|ா)(?:ரு|டு)?ச்சு|(?:பார்சல்|ஆர்டர்|டெலிவரி)(?: \S+){0,4} (?:வந்துடுச்சு|வந்துருச்சு|வந்தாச்சு|வாங்கிட்ட|வாங்கிவிட்ட)|"
+    r"பணம் கட்டி|(?:பணம்|காசு|கேஷ்)\S*(?: \S+){0,2} (?:கொடுத்து|குடுத்து)(?:ட்ட|விட்ட)",
 )
 BAD_PRODUCT = words(r"(?:damaged|broken|wrong (?:item|product|size)|defective|tota|toota|expired)(?: \w+)?", r"टूटा|खराब (?:सामान|प्रोडक्ट)", r"உடைந்த")
 NO_VISIT = words(  # "nobody came": say sorry, carry on, and count it, because the courier reported an attempt

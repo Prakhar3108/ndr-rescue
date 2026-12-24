@@ -148,7 +148,7 @@ def understand(text: str, today: date, expecting: str | None = None, language: s
     f.dispute = f.dispute or (f.bad_product and not f.wants_return)  # ordered the wrong size: a plain return
     f.return_why = next((why for why, pattern in lx.RETURN_WHY if says(pattern)), None)
     f.cash_ready = says(lx.CASH_READY)
-    not_prepaid = says(lx.NOT_PREPAID)
+    not_prepaid = says(lx.NOT_PREPAID) | says(lx.NOT_ONLINE)
     f.wants_prepaid = says(lx.PREPAID) and not not_prepaid
     f.cash_ready = f.cash_ready or not_prepaid
     if f.wants_prepaid:
