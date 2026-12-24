@@ -9,7 +9,7 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
   const client = useQueryClient();
   const detail = useQuery({ queryKey: ["shipment", id], queryFn: () => api<Detail>(`/shipments/${id}`), refetchInterval: 2500 });
   const act = useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: unknown }) => api<{ status?: string; code?: string }>(path, body ?? {}),
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) => api<{ status?: string; code?: string; duplicate?: boolean }>(path, body ?? {}),
     onSettled: () => client.invalidateQueries(),
   });
   if (detail.error && !detail.data) return <div className="flex-1"><Problem error={detail.error} retry={() => detail.refetch()} /></div>;
@@ -113,7 +113,7 @@ function Facts({ s }: { s: Detail }) {
   );
 }
 
-function Actions({ s, busy, run }: { s: Detail; busy: boolean; run: (body: object) => Promise<{ status?: string; code?: string }> }) {
+function Actions({ s, busy, run }: { s: Detail; busy: boolean; run: (body: object) => Promise<{ status?: string; code?: string; duplicate?: boolean }> }) {
   const days = bookableDays();
   const [open, setOpen] = useState("");
   const [note, setNote] = useState("");
@@ -121,7 +121,7 @@ function Actions({ s, busy, run }: { s: Detail; busy: boolean; run: (body: objec
   const current = () => ({ line1: s.address.line1 ?? "", landmark: s.address.landmark ?? "", pincode: s.address.pincode ?? "" });
   const [address, setAddress] = useState(current);
   const go = (body: object) => run(body).then((r) => {
-    setNote(r.status === "confirmed" ? "The TMS confirmed it, and the customer was told." : r.status === "pending" ? "The TMS did not answer. We keep trying with the same key." : `The TMS refused: ${r.code}`);
+    setNote(r.duplicate ? "It was already like this in the TMS, so nothing was written and nobody was messaged." : r.status === "confirmed" ? "The TMS confirmed it, and the customer was told." : r.status === "pending" ? "The TMS did not answer. We keep trying with the same key." : `The TMS refused: ${r.code}`);
     setOpen("");
   }, () => setNote(""));
   const tab = (id: string, label: string) => <button className={`btn h-8 px-2.5 text-[13px] ${open === id ? "border-brand bg-brand-soft" : ""}`} aria-expanded={open === id} onClick={() => { setOpen(open === id ? "" : id); setNote(""); if (id === "address") setAddress(current()); }}>{label}</button>;

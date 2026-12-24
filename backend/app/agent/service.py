@@ -20,7 +20,7 @@ from ..nlu.text import storable
 from ..pii import hash_phone, mask_phone
 from ..security import Vault
 from ..tms.client import TmsClient, TmsClients, TmsError, tenant_of
-from ..writeback import Ledger, WriteResult, booking
+from ..writeback import Ledger, WriteResult, booking, slot_of
 from .graph import build_graph
 from .policy import NO_REPLY, OPENING_STAGE, Decision, Facts, Say, _next, _when, after_writes, opening_draft
 from .speak import promise_in, speak
@@ -413,9 +413,12 @@ class AgentService:
             result = await self.ledger.write(ctx.session, ctx.client, ctx.shipment, conv, action, payload, actor=who)
             if result.status == "held":
                 raise NotAllowed(await self._learn(ctx, result.state))
-            if result.status == "confirmed" and not result.duplicate:
+            # The same booking again is no news, unless this conversation had given it up ("it did not come")
+            known = result.duplicate and (action != "reattempt" or slot_of(conv.draft.get("booked")) == slot_of(payload))
+            if result.status == "confirmed" and not known:
                 after = after_writes(Decision([], [], conv.stage, d, "waiting", conv.outcome), [result], ctx.facts())
                 after.say = after.say[:1]  # tell the customer what was done; the person asks the rest
+                result.duplicate = False
                 if after.status == "waiting" or person_in_charge:
                     after.status = conv.status
                 ctx.apply(after)

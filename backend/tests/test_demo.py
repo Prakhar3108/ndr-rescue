@@ -63,6 +63,21 @@ async def test_jumping_past_the_slot_asks_whether_it_came(d):
     assert "arrive" in (await d.http.get(f"/api/chat/{token}")).json()["messages"][-1]["text"]
 
 
+async def test_the_desk_can_book_the_same_slot_again_after_it_did_not_come(d):
+    """In the demo the slot is still ahead, so the TMS already shows it. The customer must hear about it all the same."""
+    chat = await begin(d)
+    for t in ("tomorrow morning", "yes"):
+        await say(d, chat["chat_token"], t)
+    await d.http.post(f"/api/demo/{chat['chat_token']}/after-slot")
+    await say(d, chat["chat_token"], "no, nobody came")
+    conv = (await d.agent.start(chat["awb"], "tms_test_key"))[0]
+    result = await d.agent.desk_write(conv.id, "Fatima", "reattempt", {"date": "2026-12-24", "slot": "morning"})
+    assert result.status == "confirmed" and not result.duplicate
+    seen = (await d.http.get(f"/api/demo/{chat['chat_token']}")).json()
+    assert seen["outcome"] == "rescheduled" and "Done" in (await d.http.get(f"/api/chat/{chat['chat_token']}")).json()["messages"][-1]["text"]
+    assert (await d.agent.desk_write(conv.id, "Fatima", "reattempt", {"date": "2026-12-24", "slot": "morning"})).duplicate
+
+
 async def test_the_demo_key_opens_nothing_else(d):
     d.tms.add("REAL1", "CUSTOMER_NOT_REACHABLE", "en")
     real, _ = await d.agent.start("REAL1", "tms_test_key")
