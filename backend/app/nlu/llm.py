@@ -63,6 +63,7 @@ class LlmReader:
         self.model = settings.openai_model
         self._effort = settings.openai_reasoning_effort
         self._rates = (settings.llm_input_usd_per_m, settings.llm_output_usd_per_m, settings.usd_inr)
+        self.calls, self.failed, self.spent_inr = 0, 0, 0.0
         if client is None:
             from openai import AsyncOpenAI
 
@@ -91,6 +92,7 @@ class LlmReader:
             result.error = type(exc).__name__
             log.warning("llm failed error=%s", result.error)
         result.latency_ms = int((time.monotonic() - started) * 1000)
+        self.calls, self.failed, self.spent_inr = self.calls + 1, self.failed + bool(result.error), self.spent_inr + self.cost_inr(result)
         return result
 
     def cost_inr(self, result: LlmResult) -> float:

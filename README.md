@@ -115,4 +115,4 @@ web/                    ops console and customer chat
 - A real WhatsApp number needs Meta business verification, so the channel is a web chat.
 - The sandbox has no "delivered" event. *Rescued* means the TMS confirmed a new slot. Whether the parcel arrived, only the customer can tell us.
 - One process only: the rate limiter and conversation locks are in memory.
-- The LLM path has been tested against a mocked OpenAI endpoint, not with a live key.
+- The rules alone get about half of very indirect wording right, with the LLM it is 86% ([evaluation](docs/evaluation.md)). Run it with a key.

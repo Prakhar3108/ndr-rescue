@@ -27,7 +27,7 @@ from app.nlu.language import detect_language
 from testkit.fake_tms import random_faults
 from testkit.harness import World, world
 
-from . import hard_cases, heldout2_cases, heldout3_cases, heldout4_cases, heldout_cases
+from . import hard_cases, heldout2_cases, heldout3_cases, heldout4_cases, heldout5_cases, heldout_cases
 
 ROOT = Path(__file__).resolve().parents[2]
 WRITES = ("REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PAYMENT_LINK_SENT", "RTO_CONFIRMED", "CUSTOMER_OPTED_OUT")
@@ -185,19 +185,20 @@ async def main() -> int:
     parser.add_argument("--faults", action="store_true", help="the TMS fails 40%% of requests, half of them after applying the write")
     parser.add_argument("--repeat", type=int, default=0)
     parser.add_argument("--typos", action="store_true")
-    parser.add_argument("--only", choices=["samples", "hard", "heldout", "heldout2", "heldout3", "heldout4"])
+    parser.add_argument("--only", choices=["samples", "hard", "heldout", "heldout2", "heldout3", "heldout4", "heldout5"])
+    parser.add_argument("--rules-only", action="store_true", help="leave the LLM out, even if a key is set")
     parser.add_argument("--no-report", action="store_true")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
     settings, llm = Settings(), None
-    if settings.openai_api_key:
+    if settings.openai_api_key and not args.rules_only:
         from app.nlu.llm import LlmReader
 
         llm = LlmReader(settings)
     started, report = time.time(), {"llm": settings.openai_model if llm else "off (local rules only)", "faults": args.faults}
     sets = {"samples": samples(), "hard": hard_cases.as_dicts(), "heldout": heldout_cases.as_dicts(), "heldout2": heldout2_cases.as_dicts(), "heldout3": heldout3_cases.as_dicts(),
-            "heldout4": heldout4_cases.as_dicts()}
+            "heldout4": heldout4_cases.as_dicts(), "heldout5": heldout5_cases.as_dicts()}
     if args.only:
         sets = {args.only: sets[args.only]}
     if args.repeat:
@@ -218,6 +219,8 @@ async def main() -> int:
                 print(f"\n  FAIL {r['case']['conversation_id']} {r['case']['gold']['action']}: {'; '.join(r['problems'])}")
                 for who, text in r["transcript"]:
                     print(f"    {who:8} | {text!r}")
+    if llm:
+        print(f"\nLLM: {llm.calls} calls, ₹{llm.spent_inr:.2f} = ${llm.spent_inr / settings.usd_inr:.4f}, {llm.failed} failed")
     print(f"\n{time.time() - started:.0f}s")
     if not (args.no_report or args.faults or args.only or args.typos):
         (Path(__file__).parent / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

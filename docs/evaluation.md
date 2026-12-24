@@ -2,7 +2,7 @@
 
 `python -m evals.run` plays every conversation through the real HTTP API against a fake TMS that copies the sandbox. A conversation passes only if **all** of these hold: the final TMS state is right, there is exactly one write of each expected kind and no other, the reply is in the customer's language, and no message contains a promise.
 
-## Results (local rules only, no LLM)
+## Results (local rules only, unless it says LLM)
 
 | Set | Conversations | First run | Now |
 |---|---|---|---|
@@ -12,6 +12,15 @@
 | Held-out set 2 | 50 | **41 (82%)** | 50 |
 | Held-out set 3 | 48 | **41 (85%)** | 48 |
 | Held-out set 4 | 86 | **78 (91%)** | 86 |
+
+**What the LLM adds.** Held-out set 5 is indirect, everyday wording ("keep it, I changed my mind", "phone se de du to chalega?"). Each version ran on it exactly once, before anything was adjusted:
+
+| Held-out set 5, first run | Right | LLM cost |
+|---|---|---|
+| Rules only | 32 of 58 (55%) | ₹0 |
+| **Rules and LLM** (`gpt-6-luna`) | **50 of 58 (86%)** | ₹0.27 for 42 messages |
+
+The LLM caught every STOP that the rules missed. The rules still have the last word on denied refusals and on addresses, which never leave our server.
 
 ¹ 17 of the sample failures and some of the hard ones were a bug in the evaluator: it searched the customer's words for promises too.
 
@@ -32,7 +41,6 @@
 - **The honest numbers are the first runs, 82 to 91%**: how the rules did on wording they had never seen. After each first run we fixed the causes, so those sets now guard against regressions and no longer measure anything new. We wrote both the rules and the sentences, so expect real customers to score lower.
 - Set 4 came after we found that the reader heard "refuse" in "I did **not** refuse" and booked "today" from "nobody came **today**, send it tomorrow". It now asks what a "not" denies ([denial.py](../backend/app/nlu/denial.py)) and whether a day belongs to the story or to the wish ([dates.py](../backend/app/nlu/dates.py)).
 - Most first-run misses were harmless: the agent asked again. Two were not. "2nd half" was read as the 2nd of the month, and "I don't want to receive any more messages" was not recognised as STOP. In set 4 it was "take this number off your list". STOP therefore has its own file and its own tests ([stop.py](../backend/app/nlu/stop.py)).
-- **The LLM is not in these numbers.** It is built and its request is tested against a mocked endpoint, but no live key was used. It is meant for exactly the wording the rules miss.
 
 ## Cost per rescued shipment
 
@@ -42,7 +50,7 @@
 |---|---|
 | First message and reminder | ₹0.115 each (WhatsApp utility template, India, third-party list price: confirm with Meta) |
 | Replies inside 24 hours | ₹0 |
-| LLM, when used | about ₹0.005 per message (about 450 tokens on `gpt-6-luna`, at ₹90 to the dollar) |
+| LLM, when used | ₹0.0065 per message, measured (about 600 tokens on `gpt-6-luna`, at ₹90 to the dollar) |
 
 **Not included:** desk time for handed-over cases, WhatsApp provider fees, GST and hosting. Desk time will be the largest of these. The simulated customers also reply far more often than real ones will. At a 20% rescue rate the messaging cost would be about ₹1.10 per rescue.
 

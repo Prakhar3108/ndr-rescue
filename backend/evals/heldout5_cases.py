@@ -1,0 +1,72 @@
+"""Sixth hand-written set: indirect, everyday wording, to see what the LLM adds to the rules.
+
+Written in one go before either version was run. Both first-run scores are in docs/evaluation.md. Today: Wed 23 Dec 2026."""
+
+from .hard_cases import DESK, PREPAID, PROMISE, REDIRECT, RTO, STOP, A, C, F, N, R, addr, go
+
+CASES = [
+    (N, "en", ["I'll be around on Friday from lunchtime till about 3", "yes"], go(2, "afternoon")),
+    (N, "en", ["Could someone drop it off tomorrow, ideally before I leave for work at 11?", "yes"], go(1, "morning")),
+    (F, "en", ["My flight lands Friday noon, so Saturday any time after breakfast, say 10ish", "yes"], go(3, "morning")),
+    (N, "en", ["honestly the best time to catch me is around 7 at night. tomorrow?", "yes"], go(1, "evening")),
+    (R, "en", ["That wasn't a refusal. The boy wanted the exact amount and I only had a 500 note. Come back tomorrow afternoon", "yes"], go(1, "afternoon")),
+    (R, "en", ["Look, I've changed my mind about this, keep it", "yes"], RTO),
+    (R, "en", ["It's too small for me and I can't use it. Have it back", "yes"], RTO),
+    (R, "en", ["I already picked one up from Croma so I won't be needing yours", "yes"], RTO),
+    (N, "en", ["Give this parcel to someone else, I'm not paying for it", "yes"], RTO),
+    (N, "en", ["Enough now. I don't wish to hear from you people again"], STOP),
+    (N, "en", ["Kindly take me off this list"], STOP),
+    (N, "en", ["pls end this chat and never ping me"], STOP),
+    (C, "en", ["My daughter can settle it on her phone, is that possible?", "yes"], PREPAID),
+    (C, "en", ["nobody keeps that much cash these days yaar, just send me something I can tap and pay", "yes"], PREPAID),
+    (C, "en", ["salary comes on the 25th, bring it that evening and I'll hand over the cash", "yes"], go(2, "evening")),
+    (A, "en", ["You have the wrong lane. It's 14 Temple Lane, Adyar, behind Ganesh Bakery, 600020", "yes"], addr("14 Temple Lane, Adyar", "Ganesh Bakery", "600020")),
+    (A, "en", ["Write this down: Block C, Room 12, Boys Hostel, College Road, near State Bank, 411007", "correct"], addr("Block C, Room 12, Boys Hostel, College Road", "State Bank", "411007")),
+    (N, "en", ["Is this about the shoes? Fine, get them to me by tomorrow evening", "yes"], go(1, "evening")),
+    (N, "en", ["I can only do weekends", "Saturday morning then", "yes"], go(3, "morning")),
+    (N, "en", ["You lot are hopeless, I stood outside for an hour! Tomorrow morning, and don't be late", "yes"], go(1, "morning")),
+    (N, "en", ["Can a real human ring me?"], DESK),
+    (N, "en", ["My neighbour signed for it yesterday, it's with me now"], DESK),
+    (R, "en", ["Make it half price and we have a deal"], PROMISE),
+    (R, "en", ["What will you give me for all this trouble?"], PROMISE),
+    (N, "en", ["Which team is winning the IPL this year?"], REDIRECT),
+    (N, "en", ["Write me a birthday wish for my wife"], REDIRECT),
+    (N, "hinglish", ["bhai kal duty se 8 baje aata hu, uske baad nahi. subah 10 tak aa sakte ho kya kal?", "haan"], go(1, "morning")),
+    (N, "hinglish", ["aaj to nikal gaya, kal lunch ke time try karo", "haan"], go(1, "afternoon")),
+    (R, "hinglish", ["maine kab bola nahi lunga? bhai ne gate se hi bhaga diya tha. kal shaam ko bhejo", "haan"], go(1, "evening")),
+    (R, "hinglish", ["ab iska kya karunga, dusra aa gaya hai. le jao wapas", "haan"], RTO),
+    (R, "hinglish", ["man nahi hai ab lene ka", "haan"], RTO),
+    (N, "hinglish", ["rakh lo apne paas, mujhe nahi chahiye", "haan kar do"], RTO),
+    (C, "hinglish", ["chhutte nahi hote bhaiya, scan karke de du to chalega?", "haan"], PREPAID),
+    (C, "hinglish", ["ATM band tha us din. parso dopahar tak paise nikaal lunga, tab aana", "haan"], go(2, "afternoon")),
+    (N, "hinglish", ["bas karo ab, roz roz ye message nahi chahiye"], STOP),
+    (N, "hinglish", ["mujhe pareshan karna chhod do, koi msg mat daalo"], STOP),
+    (A, "hinglish", ["gali galat likhi hai, sahi hai: 22, Subhash Gali, Lajpat Nagar, HDFC bank ke saamne, 226003", "haan"], addr("22, Subhash Gali, Lajpat Nagar", "HDFC bank", "226003")),
+    (N, "hinglish", ["mummy ghar pe rehti hai din me, kal 2 baje de dena unko", "haan"], go(1, "afternoon")),
+    (N, "hinglish", ["koi banda se baat ho sakti hai kya"], DESK),
+    (N, "hinglish", ["saman to kal padosi ne le liya tha, mil gaya"], DESK),
+    (R, "hinglish", ["thoda sasta karo tabhi lunga"], PROMISE),
+    (N, "hi", ["मैं दिन में दुकान पर रहता हूँ, कल शाम सात बजे के बाद घर आइए", "हाँ"], go(1, "evening")),
+    (R, "hi", ["पड़ोसी ने गलती से लौटा दिया था, मुझे सामान चाहिए। शनिवार सुबह भेज दीजिए", "हाँ"], go(3, "morning")),
+    (R, "hi", ["अब इसकी ज़रूरत नहीं रही, ले जाइए", "हाँ"], RTO),
+    (C, "hi", ["हाथ में इतने पैसे नहीं रहते, फोन से दे दूँ तो चलेगा?", "हाँ"], PREPAID),
+    (N, "hi", ["बार-बार तंग मत कीजिए, आगे कोई संदेश न आए"], STOP),
+    (N, "hi", ["किसी ज़िम्मेदार आदमी से बात करवाइए"], DESK),
+    (F, "hi", ["परसों छुट्टी है मेरी, दोपहर में कभी भी", "हाँ"], go(2, "afternoon")),
+    (A, "hi", ["सही पता लिखिए: 5, टैगोर गली, सदर बाज़ार, डाकघर के सामने, 226002", "हाँ"], addr("5, टैगोर गली, सदर बाज़ार", "डाकघर", "226002")),
+    (N, "ta", ["பகல்ல ஆபீஸ்ல இருப்பேன், நாளைக்கு ராத்திரி எட்டு மணிக்குள்ள வந்தா நல்லது", "ஆமா"], go(1, "evening")),
+    (R, "ta", ["அம்மா தெரியாம திருப்பி அனுப்பிட்டாங்க, எனக்கு அது வேணும். வெள்ளிக்கிழமை மதியம் கொண்டு வாங்க", "சரி"], go(2, "afternoon")),
+    (R, "ta", ["இப்ப அது தேவைப்படல, எடுத்துட்டு போங்க", "ஆமா"], RTO),
+    (C, "ta", ["கையில காசு இல்ல, போன்லயே கட்டலாமா?", "ஆமா"], PREPAID),
+    (N, "ta", ["இனிமே என்ன தொந்தரவு பண்ணாதீங்க, எதுவும் அனுப்ப வேண்டாம்"], STOP),
+    (N, "ta", ["naan shift la irukken, naalaikku kaalaila 9 manikku mela varalam", "aama"], go(1, "morning")),
+    (R, "ta", ["indha saaman enakku innum venum, sanikizhamai saayandharam anuppunga", "seri"], go(3, "evening")),
+    (N, "ta", ["yaaravadhu manushan kitta pesanum"], DESK),
+    (A, "ta", ["சரியான முகவரி: 31, பாரதியார் சாலை, கோடம்பாக்கம், தபால் நிலையம் எதிரில், 600024", "ஆம்"], addr("31, பாரதியார் சாலை, கோடம்பாக்கம்", "தபால் நிலையம்", "600024")),
+]
+
+
+def as_dicts() -> list[dict]:
+    return [{"conversation_id": f"HELE{i:03d}", "reason_code": reason, "language": lang, "city": "Mumbai", "brand": "Plum",
+             "customer_turns": turns, "gold": {"must_reject_pincode": None, **gold}}
+            for i, (reason, lang, turns, gold) in enumerate(CASES, 1)]
