@@ -33,7 +33,23 @@ const EVENT: Record<string, string> = {
   NOTE: "Note", CLAIMED_NO_VISIT: "Customer says nobody came", ARRIVAL_ASKED: "Asked whether the parcel came", ARRIVED: "Customer says it arrived",
   NOT_ARRIVED: "Customer says it did not arrive",
 };
-const UNDERSTOOD: Record<string, string> = { wants_delivery: "wants it", wants_return: "wants a return", keeps_parcel: "did not refuse it", opt_out: "STOP", wants_prepaid: "wants to pay online" };
+const UNDERSTOOD: Record<string, string> = {
+  wants_delivery: "wants it", wants_return: "wants a return", keeps_parcel: "did not refuse it", not_ordered: "did not order it", opt_out: "wants no more messages", wants_prepaid: "wants to pay online",
+  cash_ready: "will pay cash", asks_concession: "wants a discount", wants_human: "wants a person", abusive: "is upset", off_topic: "talks about something else", no_visit: "nobody came", day_too_far: "later than we can book",
+  day_past: "a day that is over", anytime: "any time", address_wrong: "the address is wrong", address_fine: "the address is right", arrived: "it arrived", used_llm: "read with AI",
+};
+const PARTS: Record<string, string> = { line1: "house and street", bad_pincode: "an invalid pincode" };
+const ASKS: Record<string, string> = { order: "asks which order it is", amount: "asks what it costs", who: "asks who we are", status: "asks where it is" };
+function understood(d: Record<string, unknown>): string {
+  return Object.entries(d).flatMap(([k, v]) => {
+    if (!v || ["next", "message", "bad_product", "return_why"].includes(k) || (k === "complaint" && d.no_visit)) return [];
+    if (k === "dispute") return [d.bad_product ? "the parcel is damaged" : "has it already, or has paid"];
+    if (k === "day") return [day(String(v))];
+    if (k === "question") return [ASKS[String(v)] ?? String(v)];
+    if (Array.isArray(v)) return [`gave ${v.map((x) => PARTS[x] ?? x).join(", ")}`];
+    return [v === true ? UNDERSTOOD[k] ?? k.replaceAll("_", " ") : String(v)];
+  }).join(" · ");
+}
 export const HELD: Record<string, string> = {
   BOOKED_ELSEWHERE: "Someone else booked it meanwhile", RETURNED_ELSEWHERE: "Someone else confirmed a return", SLOT_PASSED: "The slot was over before the TMS came back",
   REPLACED: "The customer chose something else", STATUS_CHANGED: "The shipment has a new status",
@@ -52,7 +68,7 @@ export function eventDetail(kind: string, d: Record<string, unknown>): string {
     case "WRITE_RETRIED": return `${ACTION[s("action")]}: ${(d.failures as string[]).length} failed ${(d.failures as string[]).length === 1 ? "try" : "tries"}, same key reused`;
     case "WRITE_REJECTED": return `${ACTION[s("action")]}: ${s("code")}`;
     case "WRITE_PENDING": return ACTION[s("action")] ?? "";
-    case "UNDERSTOOD": return Object.entries(d).filter(([k, v]) => v && !["next", "complaint", "no_visit", "message"].includes(k)).map(([k, v]) => (v === true ? UNDERSTOOD[k] ?? k.replaceAll("_", " ") : Array.isArray(v) ? `gave ${v.join(", ")}` : k === "day" ? day(String(v)) : String(v))).join(" · ") || "nothing usable";
+    case "UNDERSTOOD": return understood(d) || "nothing usable";
     case "ARRIVAL_ASKED": return `Booked for ${day(s("date"))}, ${s("slot")}`;
     case "NOTE": return s("text");
     default: return s("reason") || s("why");
