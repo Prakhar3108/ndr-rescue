@@ -27,7 +27,7 @@ export interface TmsShipment {
   timeline: { at: string; event: string; detail: string }[];
 }
 export interface Metrics {
-  ndrs_known: number; contacted: number; replied: number; resolved: number; rescued: number; rescued_pct: number | null;
+  ndrs_known: number; examples: number; contacted: number; replied: number; resolved: number; rescued: number; rescued_pct: number | null;
   fixed_waiting_for_slot: number; median_minutes_to_resolve: number | null; needs_desk: number; with_person: number; waiting: number;
   outcomes: Record<string, number>; languages: Record<string, number>;
   by_reason: Record<string, { contacted: number; rescued: number; returned: number; desk: number }>;

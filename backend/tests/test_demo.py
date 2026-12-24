@@ -178,6 +178,8 @@ async def test_a_visitor_finds_work_on_the_desk(d):
     assert [c.status for c in rows].count("desk") == 3 and how.count(("done", "rescheduled")) == 5
     assert ("done", "rto") in how and ("opted_out", "opted_out") in how and [c.status for c in rows].count("waiting") == 2
     assert {c.language for c in rows} == {"en", "hi", "ta", "hinglish"}
+    token = (await d.http.post("/api/login", json={"name": "Asha", "password": d.app.state.settings.ops_password})).json()["token"]
+    assert (await d.http.get("/api/metrics", headers={"Authorization": f"Bearer {token}"})).json()["examples"] == len(rows)  # the page says so
     await jobs.play_examples(pause=0)  # once is enough
     async with d.app.state.sessions() as s:
         assert len((await s.scalars(select(Conversation))).all()) == len(rows)

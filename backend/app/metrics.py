@@ -42,6 +42,7 @@ async def compute(session: AsyncSession, source: str | None = None) -> dict:
 
     return {
         "ndrs_known": await session.scalar(select(func.count(Shipment.id))),
+        "examples": sum(r[0].source == "example" for r in rows),
         "contacted": len(convs),
         "replied": sum(1 for c in convs if c.last_customer_at),
         "resolved": len(resolved),
