@@ -80,7 +80,7 @@ Set `EVAL_HOOKS_ENABLED=true`. Without it these routes do not exist.
 
 `render.yaml` is a Render blueprint: one Docker service on the free plan. In Render: **New → Blueprint →** this repository, then enter `OPENAI_API_KEY`, or leave it empty. The demo makes its own TMS sandbox key. Check it with `scripts/live_check.py --url https://<your-app>`.
 
-The free plan puts a quiet service to sleep after 15 minutes. The next visitor waits about a minute, and earlier chats are forgotten. The app's own part of that is about 12 seconds on a tenth of a processor and 512 MB, and replies then take up to 4 seconds. GitHub measures both on every push, with 17 conversations against the real sandbox. Its 750 free hours a month are shared by all free services in one Render workspace. A real pilot needs better: set `plan: 0.5c-512mb`, add a `disk` mounted at `/var/data`, and set `DATABASE_URL` to `sqlite+aiosqlite:////var/data/ndr.db` (about $7.25 a month). For PostgreSQL, set `DATABASE_URL` to its address.
+The free plan puts a quiet service to sleep after 15 minutes. The next visitor waits about a minute, and earlier chats are forgotten. The app's own part of that is about 13 seconds on a tenth of a processor and 512 MB. In 17 conversations right after such a start, the slowest reply took 3 to 6 seconds. GitHub measures both on every push, against the real sandbox. Its 750 free hours a month are shared by all free services in one Render workspace. A real pilot needs better: set `plan: 0.5c-512mb`, add a `disk` mounted at `/var/data`, and set `DATABASE_URL` to `sqlite+aiosqlite:////var/data/ndr.db` (about $7.25 a month). For PostgreSQL, set `DATABASE_URL` to its address.
 
 ## Where things are
 
