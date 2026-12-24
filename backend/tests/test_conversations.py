@@ -6,6 +6,7 @@ import pytest
 
 from app.clock import IST
 from app.db import Conversation
+from app.nlu.address import parse_address
 
 
 def at(day, hour):
@@ -138,3 +139,13 @@ async def test_junk_while_waiting_for_an_address_is_not_saved_as_one(w):
     for t in ("who are you?", "yes", "what?", ):
         await w.say(conv, t)
     assert not (await status(w, conv)).draft.get("line1")
+
+
+@pytest.mark.parametrize("text,line1", [
+    ("Write this down: Block C, Room 12, College Road, near State Bank, 411007", "Block C, Room 12, College Road"), ("gali galat hai, sahi hai: 22, Subhash Gali, HDFC bank ke saamne, 226003", "22, Subhash Gali"),
+    ("सही पता लिखिए: 5, टैगोर गली, डाकघर के सामने, 226002", "5, टैगोर गली"), ("Flat no: 12, Rose Villa, landmark: City Mall, 411014", "Flat no: 12, Rose Villa"),
+    ("5, Tagore Street, near City Mall, 411014", "5, Tagore Street"),
+])
+def test_what_introduces_an_address_is_not_part_of_it(text, line1):
+    a = parse_address(text, "address")
+    assert a.line1 == line1 and a.landmark and a.pincode

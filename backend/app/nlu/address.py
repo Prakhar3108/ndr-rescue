@@ -106,6 +106,10 @@ def parse_address(text: str, expecting: str | None = None) -> AddressParts:
         segment = _strip_lead(segment)
         if not segment:
             continue
+        head, colon, rest = segment.partition(":")  # "Write this down: Block C": what introduces the address is not part of it
+        if colon and rest.strip() and not re.search(r"\d|landmark|लैंडमार्क|லேண்ட்மார்க்", head, re.I) and not PLACE_WORD.search(norm(head)):
+            talk.append(head.strip())
+            segment = rest.strip()
         before, landmark = _split_landmark(segment, expecting)
         if landmark:
             out.landmark = out.landmark or landmark
@@ -214,7 +218,7 @@ def _split_landmark(segment: str, expecting: str | None) -> tuple[str | None, st
 
 def _is_place(piece: str, expecting: str | None, started: bool) -> bool:
     n = norm(piece)
-    if len(n) < 2 or re.fullmatch(r"[\W_]+", n):
+    if len(n) < 2 and not n.isdigit() or re.fullmatch(r"[\W_]+", n):
         return False
     if YES.fullmatch(n) or NO.fullmatch(n):
         return False
