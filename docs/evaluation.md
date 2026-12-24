@@ -22,11 +22,24 @@
 
 The LLM caught every STOP that the rules missed. The rules still have the last word on denied refusals, on written dates, and on addresses, which never leave our server.
 
-That run also showed what was missing: the model did not know today's date, so it booked "the 25th" for the 26th. Since those fixes, all 717 conversations pass with the LLM, for ₹0.55 in total. That is a check against regressions, not a measure of new wording: for that, trust the 86%.
+That run also showed what was missing: the model did not know today's date, so it booked "the 25th" for the 26th. Since those fixes, all 717 conversations pass with the LLM, for ₹0.62 in total. That is a check against regressions, not a measure of new wording: for that, trust the 86%.
 
 **It cannot run away with the money.** At most ₹5 a day (`LLM_DAILY_BUDGET_INR`), and ten minutes of silence after the provider refuses a key or a payment. The rules carry on alone.
 
 ¹ 17 of the sample failures and some of the hard ones were a bug in the evaluator: it searched the customer's words for promises too.
+
+## Customers played by an AI
+
+Our own sentences only contain what we thought of. So `python -m evals.simulate` lets an LLM play the customer. Each one gets a secret goal (book, correct the address, pay online, change their mind, ask for a discount, reach a person...) and one of 15 ways of writing, from SMS spelling to voice typing. Afterwards the TMS must hold what that customer really wanted. Every round had 140 new customers and cost about ₹4:
+
+| Round | Got what they wanted | Fixed afterwards |
+|---|---|---|
+| 1 | 120 (86%) | "Yes, the address is correct" lost the new address. "Before 12" was read as the afternoon |
+| 2 | 128 (91%) | "Please stop booking that date" was taken as STOP |
+| 3 | 131 (94%) | "Not Thursday the 24th, Friday the 25th" booked Thursday |
+| 4 | **131 (94%)** | "No one came to the door, before 12" was taken for an address, and we asked for a pincode in circles |
+
+In round 4, eight of the nine others left before answering "shall I send it back?" or before changing their mind, so nothing was booked wrongly. A real customer would get a reminder there. All findings are tests now ([test_ai_customers.py](../backend/tests/test_ai_customers.py)).
 
 ## Right every time, not on average
 
