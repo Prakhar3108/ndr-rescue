@@ -8,7 +8,8 @@ from sqlalchemy import or_, select
 
 from .agent.service import AgentService, NotFound
 from .brands import brand_settings
-from .db import Event, Kept, Shipment
+from .db import Conversation, Event, Kept, Shipment
+from .examples import EXAMPLES
 from .tms.client import TmsError
 from .writeback import Ledger
 
@@ -26,9 +27,24 @@ class Jobs:
         self._every(30, self.agent.settle_pending)
         self._every(30, self.agent.remind_and_hand_over)
         self._every(300, self.agent.ask_if_arrived)
+        if self.settings.demo_mode:
+            self._every(24 * 3600, self.play_examples)
         if self.settings.poll_enabled:
             self._every(self.settings.poll_interval_s, self.poll_and_contact)
             self._every(24 * 3600, self.register_webhook)
+
+    async def play_examples(self, pause: float = 2.0) -> None:
+        async with self.agent.sessions() as session:
+            if await session.scalar(select(Conversation.id).where(Conversation.source == "example").limit(1)):
+                return
+        for i, (reason, language, name, said) in enumerate(EXAMPLES):
+            key = await self.sandbox_key(f"examples-{i % 4}")
+            ndr = await self.agent.clients.get(key).create_test_ndr(reason, language, name)
+            conv, _ = await self.agent.start(ndr["awb"], key, source="example")
+            for text in said:
+                await self.agent.handle(conv.id, text)
+            await asyncio.sleep(pause)  # visitors come first: a free host has very little processor time
+        log.info("examples played count=%d", len(EXAMPLES))
 
     async def demo_key(self) -> None:
         """The demo works out of the box: without a TMS key it makes its own sandbox tenant, and keeps it over restarts."""

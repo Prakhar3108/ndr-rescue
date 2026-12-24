@@ -33,6 +33,7 @@ export function Workspace({ id, onBack }: { id: string; onBack: () => void }) {
             <button className="btn btn-main" disabled={act.isPending} onClick={() => act.mutate({ path: `/shipments/${s.id}/contact` })}>{act.isPending ? "Sending…" : "Send first message"}</button>
           )}
           {s.conversation_id && s.status === "human" && <button className="btn" disabled={act.isPending} onClick={() => act.mutate({ path: `${conv}/release` })}>Give back to assistant</button>}
+          {s.source === "example" && <span className="rounded-full bg-canvas px-2.5 py-1 text-[13px] text-muted">Example customer</span>}
           {s.source === "eval" && <span className="rounded-full bg-canvas px-2.5 py-1 text-[13px] text-muted">Automated test, read only</span>}
           {s.conversation_id && s.source !== "eval" && s.status !== "human" && s.status !== "opted_out" && (
             <button className="btn btn-main" disabled={act.isPending} onClick={() => act.mutate({ path: `${conv}/takeover` })}>Take over</button>

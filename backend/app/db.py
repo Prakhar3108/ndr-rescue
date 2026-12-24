@@ -71,7 +71,7 @@ class Conversation(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     shipment_id: Mapped[str] = mapped_column(ForeignKey("shipments.id"), index=True)
     chat_token: Mapped[str] = mapped_column(String(32), unique=True, default=new_id)
-    source: Mapped[str] = mapped_column(String(10), default="pilot")  # pilot | eval | demo
+    source: Mapped[str] = mapped_column(String(10), default="pilot")  # pilot | eval | demo | example
     tms_key_enc: Mapped[str] = mapped_column(Text, default="")
 
     # waiting (for the customer) | desk (needs a human) | human (taken over) | done | opted_out

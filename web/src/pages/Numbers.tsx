@@ -21,7 +21,7 @@ export function Numbers() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold">How the pilot is doing</h1>
           <select className="field w-auto" aria-label="Which conversations" value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">All conversations</option><option value="pilot">Pilot</option><option value="demo">Tried by hand</option><option value="eval">Automated tests</option>
+            <option value="">All conversations</option><option value="pilot">Pilot</option><option value="example">Examples</option><option value="demo">Tried by hand</option><option value="eval">Automated tests</option>
           </select>
         </div>
 
