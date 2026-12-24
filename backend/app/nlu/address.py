@@ -31,7 +31,7 @@ PLACE_WORD = re.compile(
     r"(?<![a-z])(?:flat|house|h\.? ?no|hno|plot|door|d\.? ?no|block|sector|sec|street|st|road|rd|lane|gali|galli|nagar|colony|apartments?|appartments?|apts?|society|soc|floor|tower|building|bldg|"
     r"cross|phase|stage|layout|enclave|vihar|extension|extn|marg|chowk|mohalla|ward|villa|residency|heights|garden|gardens|salai|theru|puram|pur|bagh|kunj|complex|wing|room|quarter|qtr|"
     r"bazaar|bazar|market|area|line|lines|avenue|chawl|pg|hostel|bungalow|makaan|makan|park)(?![a-z])|"
-    r"मकान|घर नंबर|घर न|गली|नगर|कॉलोनी|सेक्टर|फ्लैट|रोड|मोहल्ला|प्लॉट|मार्ग|मंजिल|अपार्टमेंट|வீடு|வீட்டு எண்|தெரு|நகர்|சாலை|பிளாட்|கதவு எண்|காலனி|அபார்ட்மெண்ட்|மாடி|குறுக்கு|எண்|नंबर"
+    r"मकान|घर नंबर|घर न|गली|नगर|कॉलोनी|सेक्टर|फ्लैट|रोड|मोहल्ला|प्लॉट|मार्ग|मंजिल|अपार्टमेंट|स्ट्रीट|हाइट्स|टावर|सोसाइटी|सोसायटी|ब्लॉक|लाइंस|लाइन्स|पार्क|विहार|एन्क्लेव|क्रॉस|बिल्डिंग|फ्लोर|(?:दरवाजा|डोर) (?:नंबर|न)|வீடு|வீட்டு எண்|தெரு|நகர்|சாலை|பிளாட்|கதவு எண்|காலனி|அபார்ட்மெண்ட்|மாடி|குறுக்கு|எண்|नंबर"
 )
 HOUSE = re.compile(r"^(?:[a-z]{1,3}\s?[-/]?\s?)?\d{1,5}\s?[a-z]?(?:\s?[-/]\s?[a-z0-9]{1,4})*(?![a-z])", re.I)
 
@@ -48,10 +48,16 @@ _LANDMARK_AFTER_LOOSE = re.compile(rf"^(?P<x>.+?)\s+(?:{_NEAR})(?:\s+.*)?$", re.
 
 _IS_THE_LANDMARK = re.compile(  # "SBI ATM is the landmark", "Kotak Bank ATM dhaan landmark"
     r"[\s,]+(?:(?:dhaa?n|thaa?n|is|hi|hai|the|my|our|en|mera|nearest|தான்|ही|है)\s+)*(?:landmark|लैंडमार्क|லேண்ட்மார்க்)(?:\s+(?:dhaa?n|hai|is|है|தான்))*$", re.I)
-_HOUSE_FIRST = re.compile(r"(?:(?:flat|house|plot|door|room|shop|h|d)\b\.?\s*(?:no\b\.?|number\b)?\s*[:#-]?\s*)?[a-z]{0,2}\s?-?\s?\d", re.I)
+_HOUSE_FIRST = re.compile(r"(?:फ्लैट|मकान|दरवाज़?ा|डोर|प्लॉट|हाउस|கதவு|வீட்டு|பிளாட்|டோர்)\S*\s|(?:(?:flat|house|plot|door|room|shop|h|d)\b\.?\s*(?:no\b\.?|number\b)?\s*[:#-]?\s*)?[a-z]{0,2}\s?-?\s?\d", re.I)
 _CORRECTED = re.compile(  # "no, 108 Civil Lines is wrong, only Flat 1204 ...": the address starts at the flat
     r"^.*\b(?:galat(?: hai)?|wrong|hata(?: ?(?:ke|do|kar|dijiye))|remove(?: it)?|nahi+n?)\b[\s,:-]*(?:(?:pls|please|sirf|only|just|bas|it is|its|address|mein|me)\b[\s,:-]*)*"
-    r"(?=(?:flat|house|plot|door|room|shop|h\.? ?no|d\.? ?no)\b)", re.I)
+    r"(?=(?:flat|house|plot|door|room|shop|h\.? ?no|d\.? ?no)\b)|"
+    r"^.*(?:ग़?लत(?: है)?|हटा(?:कर| कर| के| दीजिए| दो)?|नहीं)[\s,:-]+(?:(?:बस|सिर्फ|केवल|मेरा|सही|पूरा|पता|है|में|का)[\s,:-]+)*(?=(?:फ्लैट|मकान|दरवाज़?ा|डोर|प्लॉट|हाउस)\s)", re.I)
+_DIGITS_SAID = {word: str(n) for n, names in enumerate([
+    "zero oh shunya शून्य जीरो ज़ीरो பூஜ்யம் ஜீரோ", "one ek एक ஒன்று ஒன்னு", "two do दो இரண்டு ரெண்டு", "three teen तीन மூன்று மூணு", "four char chaar चार நான்கு நாலு", "five paanch panch पांच पाँच ஐந்து அஞ்சு",
+    "six chhe che chah छह छः छे ஆறு", "seven saat सात ஏழு", "eight aath आठ எட்டு", "nine nau नौ ஒன்பது ஒம்பது"]) for word in names.split()}
+_DIGIT = "(?:" + "|".join(sorted(_DIGITS_SAID, key=len, reverse=True)) + ")"
+_SPOKEN_DIGITS = re.compile(rf"(?<!\S){_DIGIT}(?:[ ,-]+{_DIGIT})+(?![^\s,.;!?।])", re.I)
 _AN_HOUR = re.compile(r"\d ?(?:mani|மணி|baje|बजे|am\b|pm\b|o'?clock)", re.I)
 _LEAD = re.compile(
     r"^(?:(?:the |my )?new (?:one|place)\b(?:\s+is)?[\s:.,!-]*|(?:hi+|hello|hey|sorry|sir|madam|bhai|bhaiya|ok(?:ay)?|yes|haan|no(?!\.? ?\d)|actually|please|pls|kindly|and|aur|so|theek hai|thik hai)\b[\s,!.:]*|"
@@ -99,7 +105,7 @@ def parse_address(text: str, expecting: str | None = None) -> AddressParts:
 
     When nothing was asked, only clear evidence counts, so "call me at 5" is not an address.
     """
-    raw = _PHONE.sub(" ", tidy(text))
+    raw = _SPOKEN_DIGITS.sub(_spoken_pin, _PHONE.sub(" ", tidy(text)))
     out = AddressParts()
     raw = _take_pincode(raw, out, expecting)
     has_place = bool(PLACE_WORD.search(norm(raw)))
@@ -181,6 +187,12 @@ def _take_pincode(raw: str, out: AddressParts, expecting: str | None) -> str:
         head = _PIN_LABEL.sub("", raw[:a])
         raw = head + " , " + raw[b:]
     return raw
+
+
+def _spoken_pin(m: re.Match) -> str:
+    """Voice typing writes "four one one zero four five". Six of them are a pincode, more are a phone number."""
+    digits = [_DIGITS_SAID[w.lower()] for w in re.split(r"[ ,-]+", m[0])]
+    return "".join(digits) if len(digits) == 6 else m[0]
 
 
 def _segments(raw: str) -> list[str]:
