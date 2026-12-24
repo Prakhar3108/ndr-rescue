@@ -24,8 +24,7 @@ _starts: deque[float] = deque(maxlen=STARTS_PER_MINUTE)
 async def start(body: DemoNdr, request: Request) -> dict:
     """Make a failed delivery in the sandbox and open its chat."""
     state = request.app.state
-    if not state.settings.tms_api_key:
-        raise HTTPException(503, "TMS_API_KEY is not set")
+    await ask_tms(state.jobs.demo_key())
     if len(_starts) == STARTS_PER_MINUTE and time.monotonic() - _starts[0] < 60:
         raise HTTPException(429, "Many people are trying this right now. Please try again in a minute.")
     _starts.append(time.monotonic())

@@ -100,6 +100,8 @@ class FakeTms(httpx.AsyncBaseTransport):
             if key and result.status_code == 200:
                 self.idem[key] = json.loads(result.content)
             return result
+        if path == "/v1/sandbox/tenants":
+            return _resp(201, {"api_key": f"tms_sandbox_{len(self.calls)}", "name": body.get("name")})
         if path == "/v1/sandbox/ndr":
             awb = self.add(f"DLVS{len(self.ndrs):06d}", body.get("reason_code", "CUSTOMER_NOT_REACHABLE"),
                            body.get("language"), body.get("customer_name", "Kavya Sharma"))

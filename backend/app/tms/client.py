@@ -202,6 +202,18 @@ class TmsClients:
         self._pincodes[pincode] = (time.monotonic(), result)
         return result
 
+    async def sandbox_key(self, name: str) -> str:
+        """A fresh sandbox tenant. Needs no key, so it cannot go through a client."""
+        for delay in (0.5, 1, 2, 4):
+            try:
+                resp = await self._http.post("/v1/sandbox/tenants", json={"name": name})
+                if resp.is_success:
+                    return resp.json()["api_key"]
+            except (httpx.RequestError, ValueError, KeyError):
+                pass
+            await self._sleep(delay)
+        raise TmsUnavailable("The TMS sandbox gave us no key")
+
     async def close(self) -> None:
         await self._http.aclose()
 

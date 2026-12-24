@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 
 from .agent.service import AgentService, NotFound
 from .brands import brand_settings
-from .db import Event, Shipment
+from .db import Event, Kept, Shipment
 from .tms.client import TmsError
 from .writeback import Ledger
 
@@ -24,9 +24,23 @@ class Jobs:
         self._every(30, self.agent.settle_pending)
         self._every(30, self.agent.remind_and_hand_over)
         self._every(300, self.agent.ask_if_arrived)
-        if self.settings.poll_enabled and self.settings.tms_api_key:
+        if self.settings.poll_enabled:
             self._every(self.settings.poll_interval_s, self.poll_and_contact)
             self._every(24 * 3600, self.register_webhook)
+
+    async def demo_key(self) -> None:
+        """The demo works out of the box: without a TMS key it makes its own sandbox tenant, and keeps it over restarts."""
+        s = self.settings
+        if s.tms_api_key or not s.demo_mode:
+            return
+        async with self.agent.sessions() as session:
+            kept = await session.get(Kept, "sandbox_key")
+            if kept is None:
+                kept = Kept(name="sandbox_key", sealed=self.agent.vault.seal(await self.agent.clients.sandbox_key("ndr-rescue-demo")))
+                session.add(kept)
+                await session.commit()
+            s.tms_api_key = self.agent.vault.open(kept.sealed)
+        log.info("the demo uses its own sandbox tenant")
 
     async def stop(self) -> None:
         for task in self._tasks:
@@ -52,6 +66,9 @@ class Jobs:
             log.info("webhook registered")
 
     async def poll_and_contact(self) -> None:
+        await self.demo_key()  # if the sandbox was down when we started
+        if not self.settings.tms_api_key:
+            return
         await self.poll()
         await self.contact_next(self.settings.outreach_batch)
 

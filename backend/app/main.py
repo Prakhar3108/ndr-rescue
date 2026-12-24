@@ -57,6 +57,10 @@ def create_app(settings: Settings | None = None, *, transport=None, clock: Clock
         state.clients = TmsClients(settings, transport=state.drill or transport)
         state.agent = AgentService(settings, state.sessions, state.clients, clock, reader)
         state.jobs = Jobs(settings, state.agent)
+        try:
+            await state.jobs.demo_key()
+        except TmsError as exc:  # the demo tries again when somebody starts a chat
+            log.warning("no sandbox key yet error=%s", exc)
         if run_jobs:
             state.jobs.start()
         if settings.app_secret == Settings.model_fields["app_secret"].default:

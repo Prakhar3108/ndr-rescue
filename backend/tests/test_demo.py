@@ -77,6 +77,31 @@ async def test_many_visitors_cannot_use_up_the_tms(d):
     assert (await d.http.post("/api/demo/start", json={"reason_code": "ADDRESS_ISSUE"})).status_code == 429
 
 
+async def test_the_demo_makes_its_own_sandbox_key_and_keeps_it(make_world):
+    demo._starts.clear()
+    keys = []
+    for _ in range(2):  # a start and a restart on the same database
+        async with make_world(demo_mode=True, tms_api_key="") as w:
+            keys.append(w.app.state.settings.tms_api_key)
+            await begin(w)
+    assert keys[0].startswith("tms_sandbox_") and keys[0] == keys[1]
+
+
+async def test_a_sandbox_that_is_down_at_the_start_is_asked_again(make_world):
+    demo._starts.clear()
+    down = {"now": True}
+    async with make_world(demo_mode=True, tms_api_key="", faults=lambda _r, _n: "500" if down["now"] else None) as w:
+        assert (await w.http.post("/api/demo/start", json={"reason_code": "ADDRESS_ISSUE"})).status_code == 503
+        down["now"] = False
+        await begin(w)
+
+
+async def test_without_a_key_and_without_demo_mode_nothing_is_made_up(make_world):
+    async with make_world(tms_api_key="") as w:
+        await w.app.state.jobs.poll_and_contact()
+        assert not w.app.state.settings.tms_api_key and not w.tms.calls
+
+
 async def test_without_demo_mode_there_is_no_demo(w):
     assert (await w.http.post("/api/demo/start", json={"reason_code": "ADDRESS_ISSUE"})).status_code in (404, 405)
     assert (await w.http.get("/api/login-info")).json() == {"demo": False, "demo_password": None}

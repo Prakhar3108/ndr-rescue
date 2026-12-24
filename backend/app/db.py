@@ -170,6 +170,15 @@ class OptOut(Base):
     created_at: Mapped[datetime]
 
 
+class Kept(Base):
+    """Small secrets the service looks after itself, encrypted. Only used by the demo, for its sandbox key."""
+
+    __tablename__ = "kept"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    sealed: Mapped[str] = mapped_column(Text)
+
+
 class BrandConfig(Base):
     __tablename__ = "brand_configs"
 
