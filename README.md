@@ -4,18 +4,22 @@
 
 An agent that saves failed cash-on-delivery orders. It messages the customer on a WhatsApp-style chat in English, Hindi, Hinglish or Tamil, agrees a fix, and writes it to the transport system **exactly once**.
 
-![The front page: a customer chat, and next to it every step behind it, with a lost TMS answer that was retried safely](docs/demo.jpg)
+**Try it: https://ndr-rescue-9rym.onrender.com** (free hosting: after a quiet time, the first visit takes about a minute)
+
+![The front page: a chat in Tamil with its meaning in English, and next to it every step behind it, with a lost TMS answer that was retried safely](docs/demo.jpg)
 
 ## See it in two minutes
 
-Open the front page. No sign-in needed.
+No sign-in needed.
 
-1. Start a chat as **Refused** and tap *"I did not refuse it! Bring it tomorrow evening"*.
-2. Press **Lose the TMS's next answer**, then confirm. The TMS books it, we never hear back, and the retry still leaves exactly one booking in the TMS's own record.
-3. Press **Jump past the delivery slot** and answer that nobody came.
-4. **Open it on the desk.** It is on top of the queue. *Why was it booked like this?* shows what the customer asked, what we read back, and what they answered.
+1. Tap **Refused**, then answer *"I did not refuse it! Bring it tomorrow evening"*.
+2. Press **Lose the courier system's next answer**, then say yes. The TMS books it, we never hear back, and the retry still leaves exactly one booking in the TMS's own record.
+3. Press **Jump to after the delivery** and answer that nobody came.
+4. **Open it on the ops desk.** It is on top of the queue. *Why was it booked like this?* shows what the customer asked, what we read back, and what they answered.
 
-![The desk: the customer who was promised a delivery, the conversation, and why it was booked](docs/console.jpg)
+Try it in Hindi or Tamil too: every message is explained in English, for you and for the people at the desk.
+
+![The ops desk: the customer who was promised a delivery, the conversation in Tamil and English, and why it was booked](docs/console.jpg)
 
 | Read this | For |
 |---|---|
@@ -62,8 +66,9 @@ cd backend && uv sync && uv run uvicorn app.asgi:app
 Open http://localhost:8000. With `DEMO_MODE=true` you get the public front page, otherwise sign in with the `OPS_PASSWORD` from your `.env`.
 
 ```bash
-uv run python -m pytest -n auto          # 356 tests, about a minute
+uv run python -m pytest -n auto          # 439 tests, about a minute
 uv run python -m evals.run               # accuracy report, with the LLM if a key is set (about 0.6 rupees)
+uv run python -m evals.simulate --count 20 --show-failures           # an AI plays 20 customers (needs a key, about 0.5 rupees)
 uv run python ../scripts/live_check.py --url http://localhost:8000   # against the real sandbox
 ```
 
